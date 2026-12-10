@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>animated</title>
+<style>
+  body { margin: 0; background: #ffffff; }
+  #spinner { position: absolute; left: 100px; top: 100px; width: 60px; height: 60px; background: #8a2be2; }
+</style>
+<div id="spinner"></div>
+<script>
+  // Repaints on every frame, so a visible view never stops drawing.
+  const spinner = document.getElementById('spinner');
+  function spin(now) { spinner.style.transform = `rotate(${now / 10}deg)`; requestAnimationFrame(spin); }
+  requestAnimationFrame(spin);
+</script>

@@ -1,0 +1,9 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>asking</title>
+<script>
+  // Error code 1 is PERMISSION_DENIED.
+  navigator.geolocation.getCurrentPosition(
+    () => { document.title = 'geolocation:allowed'; },
+    (error) => { document.title = 'geolocation:error:' + error.code; });
+</script>

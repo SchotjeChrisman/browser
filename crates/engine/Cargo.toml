@@ -1,0 +1,14 @@
+[package]
+name = "browser-engine"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+glib = "0.22"
+wpe-platform = "2.54.3"
+wpe-webkit = "2.54.3"
+
+# One process can start one engine, so the scenarios share it under their own runner.
+[[test]]
+name = "engine"
+harness = false

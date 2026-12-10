@@ -1,0 +1,26 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>loaded</title>
+<link rel="icon" href="icon.png">
+<style>
+  body { margin: 0; height: 3000px; background: #ffffff; font: 16px sans-serif; }
+  #red { position: absolute; left: 40px; top: 40px; width: 100px; height: 100px; background: #ff0000; }
+  #button { position: absolute; left: 200px; top: 40px; width: 160px; height: 40px; }
+  #input { position: absolute; left: 200px; top: 100px; width: 300px; height: 30px; }
+  #blank { position: absolute; left: 200px; top: 150px; width: 160px; height: 30px; background: #dddddd; }
+</style>
+<div id="red"></div>
+<button id="button">click me</button>
+<input id="input">
+<a id="blank" href="two.html" target="_blank">new window</a>
+<script>
+  const button = document.getElementById('button');
+  button.onclick = (event) => { document.title = event.ctrlKey ? 'clicked:control' : 'clicked'; };
+  button.oncontextmenu = () => { document.title = 'context-menu'; };
+  const input = document.getElementById('input');
+  input.onfocus = () => { document.title = 'focused'; };
+  input.oninput = () => { document.title = 'typed:' + input.value; };
+  addEventListener('scroll', () => { document.title = 'scrolled:' + Math.round(scrollY); });
+  const darkQuery = matchMedia('(prefers-color-scheme: dark)');
+  darkQuery.onchange = () => { document.title = 'dark:' + darkQuery.matches; };
+</script>

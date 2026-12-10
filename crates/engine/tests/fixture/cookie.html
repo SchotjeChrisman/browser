@@ -1,0 +1,7 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>cookie page</title>
+<script>
+  if (location.search === '?set') { document.cookie = 'shared=yes; max-age=3600; path=/'; }
+  document.title = 'cookie:' + document.cookie;
+</script>
