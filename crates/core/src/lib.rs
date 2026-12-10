@@ -3,4 +3,5 @@
 pub mod address;
 pub mod history;
 pub mod model;
+pub mod session;
 pub mod state;
