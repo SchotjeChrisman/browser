@@ -1,0 +1,23 @@
+# The one image for local builds and checks: Rust, Arch's ready-built WPE WebKit (it has the
+# headless platform) and a headless Wayland desktop with software rendering to open windows on.
+# scripts/dev.sh builds it as browser-dev and runs commands in it.
+FROM docker.io/archlinux:latest
+
+# Arch gives sway the cap_sys_nice file capability, and rootless podman refuses to exec a file
+# that asks for a capability the container lacks, so the capability is taken off.
+RUN pacman -Syu --noconfirm --needed \
+        rust clang pkgconf \
+        wpewebkit glib-networking \
+        sway grim wtype wlr-protocols \
+        mesa vulkan-swrast vulkan-icd-loader \
+        wayland libxkbcommon fontconfig inter-font ttf-dejavu \
+    && rm -r /var/cache/pacman/pkg \
+    && setcap -r /usr/bin/sway
+
+COPY vpointer.c /tmp/vpointer/
+RUN cd /tmp/vpointer \
+    && protocol=/usr/share/wlr-protocols/unstable/wlr-virtual-pointer-unstable-v1.xml \
+    && wayland-scanner client-header $protocol wlr-virtual-pointer-unstable-v1-client-protocol.h \
+    && wayland-scanner private-code $protocol wlr-virtual-pointer-unstable-v1-protocol.c \
+    && cc -O1 -I. -o /usr/local/bin/vpointer vpointer.c wlr-virtual-pointer-unstable-v1-protocol.c -lwayland-client \
+    && rm -r /tmp/vpointer

@@ -1,6 +1,7 @@
 // Injects pointer input into a wlroots compositor through wlr-virtual-pointer, because the
 // headless seat has no pointer device and wlrctl is not packaged for Arch.
-// Usage: vpointer <output-width> <output-height> [move X Y | click | scroll CLICKS | wait MS]...
+// Usage: vpointer <WIDTHxHEIGHT> [move X Y | click | scroll CLICKS | wait MS]...
+// WIDTHxHEIGHT is the output size in device pixels, so X Y are the pixels of a grim screenshot.
 // Positive CLICKS scroll down, as a wheel turned towards the user does.
 #include <linux/input-event-codes.h>
 #include <stdio.h>
@@ -24,8 +25,9 @@ static void on_global_remove(void *data, struct wl_registry *registry, uint32_t 
 static const struct wl_registry_listener registry_listener = {on_global, on_global_remove};
 
 int main(int argc, char **argv) {
-    if (argc < 3) {
-        fprintf(stderr, "usage: vpointer <output-width> <output-height> [move X Y | click | scroll CLICKS | wait MS]...\n");
+    uint32_t width, height, time = 0;
+    if (argc < 2 || sscanf(argv[1], "%ux%u", &width, &height) != 2) {
+        fprintf(stderr, "usage: vpointer <WIDTHxHEIGHT> [move X Y | click | scroll CLICKS | wait MS]...\n");
         return 2;
     }
     struct wl_display *display = wl_display_connect(NULL);
@@ -40,9 +42,8 @@ int main(int argc, char **argv) {
         return 1;
     }
     struct zwlr_virtual_pointer_v1 *pointer = zwlr_virtual_pointer_manager_v1_create_virtual_pointer(manager, NULL);
-    uint32_t width = atoi(argv[1]), height = atoi(argv[2]), time = 0;
 
-    for (int i = 3; i < argc; i++) {
+    for (int i = 2; i < argc; i++) {
         time += 10;
         if (strcmp(argv[i], "move") == 0 && i + 2 < argc) {
             zwlr_virtual_pointer_v1_motion_absolute(pointer, time, atoi(argv[i + 1]), atoi(argv[i + 2]), width, height);
