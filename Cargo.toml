@@ -1,0 +1,5 @@
+[workspace]
+resolver = "3"
+members = ["crates/core"]
+# The engine spike is a separate throwaway build.
+exclude = ["spike"]
