@@ -1,3 +1,4 @@
 //! The browser's logic without a UI toolkit, a web engine or a clock.
 
 pub mod address;
+pub mod history;
