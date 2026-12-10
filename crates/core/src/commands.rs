@@ -35,7 +35,7 @@ use crate::state::{Action, Navigation};
 pub const MAX_RESULTS_PER_KIND: usize = 5;
 
 /// The workspaces that have a number key, as the design's workspace switcher shows them.
-const WORKSPACES_WITH_A_SHORTCUT: usize = 9;
+pub const WORKSPACES_WITH_A_SHORTCUT: usize = 9;
 
 /// The name of a group made by a command, until the user renames it.
 const NEW_GROUP_NAME: &str = "New group";
@@ -248,7 +248,7 @@ fn command(title: impl Into<String>, action: Action) -> CommandBarResult {
 
 fn workspace_switch_commands(state: &BrowserState) -> Vec<CommandBarResult> {
     let switch = |(index, workspace): (usize, &Workspace)| CommandBarResult {
-        shortcut: (index < WORKSPACES_WITH_A_SHORTCUT).then(|| format!("Ctrl {}", index + 1)),
+        shortcut: workspace_shortcut(index),
         // Without the word "workspace", so that typing "work" finds the workspace named Work
         // and not every one of them.
         ..command(
@@ -265,6 +265,12 @@ fn workspace_switch_commands(state: &BrowserState) -> Vec<CommandBarResult> {
         .filter(|(_, workspace)| workspace.id != state.active_workspace)
         .map(switch)
         .collect()
+}
+
+/// The keys that switch to the workspace at this place of the workspace list, counted from 0,
+/// as a row shows them. The shell binds the keys and shows the same words in its switcher.
+pub fn workspace_shortcut(index: usize) -> Option<String> {
+    (index < WORKSPACES_WITH_A_SHORTCUT).then(|| format!("Ctrl {}", index + 1))
 }
 
 /// Groups the active workspace's ordinary tabs that are in no group yet. Pinned tabs stay out, or
@@ -319,14 +325,18 @@ fn tab_commands(workspace: &Workspace, tab: &Tab) -> Vec<CommandBarResult> {
 }
 
 fn new_workspace_command(state: &BrowserState) -> CommandBarResult {
+    command("New workspace", new_workspace(state))
+}
+
+/// The action that adds a workspace, named by its place in the list and given the next colour
+/// in turn. The shell's own controls for a new workspace use it, so that they make the same
+/// workspace as the command.
+pub fn new_workspace(state: &BrowserState) -> Action {
     let workspace_count = state.workspaces.len();
-    command(
-        "New workspace",
-        Action::CreateWorkspace {
-            name: format!("Workspace {}", workspace_count + 1),
-            color: WorkspaceColor::ALL[workspace_count % WorkspaceColor::ALL.len()],
-        },
-    )
+    Action::CreateWorkspace {
+        name: format!("Workspace {}", workspace_count + 1),
+        color: WorkspaceColor::ALL[workspace_count % WorkspaceColor::ALL.len()],
+    }
 }
 
 fn completion(state: &BrowserState, query: &str) -> Option<Completion> {
@@ -1052,6 +1062,23 @@ mod tests {
         let fifth = created_again.active_workspace();
         assert_eq!(fifth.name, "Workspace 5");
         assert_eq!(fifth.color, WorkspaceColor::Teal);
+    }
+
+    #[test]
+    fn the_new_workspace_action_is_what_the_command_runs() {
+        let state = design_state();
+
+        assert_eq!(
+            choice(&state, "new w", "New workspace"),
+            Choice::Run(new_workspace(&state))
+        );
+    }
+
+    #[test]
+    fn a_workspace_has_a_shortcut_by_its_place_in_the_list() {
+        assert_eq!(workspace_shortcut(0).as_deref(), Some("Ctrl 1"));
+        assert_eq!(workspace_shortcut(8).as_deref(), Some("Ctrl 9"));
+        assert_eq!(workspace_shortcut(WORKSPACES_WITH_A_SHORTCUT), None);
     }
 
     #[test]
