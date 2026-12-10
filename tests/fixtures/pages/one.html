@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Fixture one</title>
+<link rel="stylesheet" href="fixture.css">
+<h1>Fixture one</h1>
+<p>Text, an input, a button and a tall area. The page's title says what was last done to it,
+so the tab list and the session file show it too.</p>
+<p id="scheme"></p>
+<input id="input" placeholder="Type here" autocomplete="off">
+<button id="button">Click me</button>
+<p id="report">Nothing done yet.</p>
+<div id="tall">
+  <p style="top: 600px">600 px down</p>
+  <p style="top: 1200px">1200 px down</p>
+  <p style="top: 2400px">2400 px down</p>
+</div>
+<script>
+  const report = text => {
+    document.title = text;
+    document.getElementById("report").textContent = text;
+  };
+  const dark = matchMedia("(prefers-color-scheme: dark)");
+  const showScheme = () => {
+    const scheme = dark.matches ? "dark" : "light";
+    document.getElementById("scheme").textContent = "prefers-color-scheme: " + scheme;
+    document.title = "Fixture one (" + scheme + ")";
+  };
+  dark.addEventListener("change", showScheme);
+  showScheme();
+
+  let clicks = 0;
+  document.getElementById("input").addEventListener("input", event => report("typed: " + event.target.value));
+  document.getElementById("button").addEventListener("click", () => report("clicked: " + ++clicks));
+  addEventListener("scroll", () => report("scrolled: " + Math.round(scrollY)));
+</script>
+</html>
