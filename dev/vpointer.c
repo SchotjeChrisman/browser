@@ -1,8 +1,9 @@
 // Injects pointer input into a wlroots compositor through wlr-virtual-pointer, because the
 // headless seat has no pointer device and wlrctl is not packaged for Arch.
-// Usage: vpointer <WIDTHxHEIGHT> [move X Y | click | scroll CLICKS | wait MS]...
+// Usage: vpointer <WIDTHxHEIGHT> [move X Y | click | middleclick | rightclick | scroll CLICKS | wait MS]...
 // WIDTHxHEIGHT is the output size in device pixels, so X Y are the pixels of a grim screenshot.
-// Positive CLICKS scroll down, as a wheel turned towards the user does.
+// The clicks and the wheel act where the pointer was last moved to. Positive CLICKS scroll down,
+// as a wheel turned towards the user does.
 #include <linux/input-event-codes.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,10 +25,18 @@ static void on_global_remove(void *data, struct wl_registry *registry, uint32_t 
 
 static const struct wl_registry_listener registry_listener = {on_global, on_global_remove};
 
+// The button a click command presses, or 0 for an argument that is no click.
+static uint32_t button_of(const char *command) {
+    if (strcmp(command, "click") == 0) return BTN_LEFT;
+    if (strcmp(command, "middleclick") == 0) return BTN_MIDDLE;
+    if (strcmp(command, "rightclick") == 0) return BTN_RIGHT;
+    return 0;
+}
+
 int main(int argc, char **argv) {
-    uint32_t width, height, time = 0;
+    uint32_t width, height, button, time = 0;
     if (argc < 2 || sscanf(argv[1], "%ux%u", &width, &height) != 2) {
-        fprintf(stderr, "usage: vpointer <WIDTHxHEIGHT> [move X Y | click | scroll CLICKS | wait MS]...\n");
+        fprintf(stderr, "usage: vpointer <WIDTHxHEIGHT> [move X Y | click | middleclick | rightclick | scroll CLICKS | wait MS]...\n");
         return 2;
     }
     struct wl_display *display = wl_display_connect(NULL);
@@ -48,12 +57,12 @@ int main(int argc, char **argv) {
         if (strcmp(argv[i], "move") == 0 && i + 2 < argc) {
             zwlr_virtual_pointer_v1_motion_absolute(pointer, time, atoi(argv[i + 1]), atoi(argv[i + 2]), width, height);
             i += 2;
-        } else if (strcmp(argv[i], "click") == 0) {
-            zwlr_virtual_pointer_v1_button(pointer, time, BTN_LEFT, WL_POINTER_BUTTON_STATE_PRESSED);
+        } else if ((button = button_of(argv[i])) != 0) {
+            zwlr_virtual_pointer_v1_button(pointer, time, button, WL_POINTER_BUTTON_STATE_PRESSED);
             zwlr_virtual_pointer_v1_frame(pointer);
             wl_display_roundtrip(display);
             usleep(50 * 1000);
-            zwlr_virtual_pointer_v1_button(pointer, time + 50, BTN_LEFT, WL_POINTER_BUTTON_STATE_RELEASED);
+            zwlr_virtual_pointer_v1_button(pointer, time + 50, button, WL_POINTER_BUTTON_STATE_RELEASED);
         } else if (strcmp(argv[i], "scroll") == 0 && i + 1 < argc) {
             int clicks = atoi(argv[++i]);
             zwlr_virtual_pointer_v1_axis_source(pointer, WL_POINTER_AXIS_SOURCE_WHEEL);
