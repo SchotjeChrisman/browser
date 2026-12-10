@@ -10,6 +10,7 @@ use gpui::{
 };
 
 use super::layout::{self, CARD_RADIUS};
+use super::notice::{self, Notice};
 use super::page_input::{self, CardOrigin};
 use crate::theme::Theme;
 
@@ -20,11 +21,12 @@ pub enum CardContent {
     /// No tab is on screen, or its page has not drawn yet.
     Nothing,
     Frame(Arc<RenderImage>),
-    CrashNotice,
+    /// The page is not there to show. `address` is the short form of its address.
+    Notice {
+        notice: Notice,
+        address: String,
+    },
 }
-
-const CRASH_NOTICE: &str = "This page stopped working.";
-const RELOAD_HINT: &str = "Press Ctrl+R to load it again.";
 
 /// The buttons whose release the page hears, also when the pointer has left the card by then.
 const PAGE_BUTTONS: [MouseButton; 3] = [MouseButton::Left, MouseButton::Middle, MouseButton::Right];
@@ -49,7 +51,9 @@ pub fn card(
     match content {
         CardContent::Nothing => card,
         CardContent::Frame(frame) => card.child(frame_canvas(frame)),
-        CardContent::CrashNotice => card.child(crash_notice(theme)),
+        CardContent::Notice { notice, address } => {
+            card.child(notice::notice(notice, address, theme))
+        }
     }
 }
 
@@ -116,16 +120,4 @@ fn frame_canvas(frame: Arc<RenderImage>) -> impl IntoElement {
         }
     };
     canvas(|_, _, _| (), paint).size_full()
-}
-
-fn crash_notice(theme: &Theme) -> Div {
-    div()
-        .size_full()
-        .flex()
-        .flex_col()
-        .items_center()
-        .justify_center()
-        .gap_2()
-        .child(div().text_color(theme.strong).child(CRASH_NOTICE))
-        .child(div().text_color(theme.text_muted).child(RELOAD_HINT))
 }

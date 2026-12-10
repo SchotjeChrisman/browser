@@ -10,7 +10,7 @@ mod edited_line;
 mod line_element;
 mod platform_input;
 
-use edited_line::{EditedLine, Movement, single_line};
+use edited_line::{EditedLine, Movement};
 use gpui::{
     Action, App, ClipboardItem, Context, CursorStyle, EventEmitter, FocusHandle, Focusable,
     KeyBinding, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point,
@@ -39,6 +39,7 @@ actions!(
         Cut,
         Copy,
         Paste,
+        AcceptCompletion,
         Submit,
         Cancel,
     ]
@@ -68,6 +69,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-x", Cut, context),
         KeyBinding::new("ctrl-c", Copy, context),
         KeyBinding::new("ctrl-v", Paste, context),
+        KeyBinding::new("tab", AcceptCompletion, context),
         KeyBinding::new("enter", Submit, context),
         KeyBinding::new("escape", Cancel, context),
     ]);
@@ -83,11 +85,19 @@ pub enum TextInputEvent {
     Cancelled,
 }
 
+/// What an input offers to add to its text, shown greyed after the caret.
+pub struct Completion {
+    /// What Tab, or Right at the end of the text, adds to the text.
+    pub rest: String,
+    /// Shown after the rest and never added: what the completed text names.
+    pub note: String,
+}
+
 pub struct TextInput {
     focus_handle: FocusHandle,
     line: EditedLine,
     placeholder: SharedString,
-    completion: Option<SharedString>,
+    completion: Option<Completion>,
     is_selecting_by_mouse: bool,
     /// Where the text was last drawn, to find the character under the pointer.
     painted: Option<PaintedLine>,
@@ -120,15 +130,36 @@ impl TextInput {
         cx.notify();
     }
 
-    /// Sets what is shown greyed after the caret while the caret is at the end of the text.
-    /// Every edit removes it, because it belonged to the text before the edit.
-    #[expect(
-        dead_code,
-        reason = "the command bar of the next step completes what is typed"
-    )]
-    pub fn set_completion(&mut self, completion: Option<&str>, cx: &mut Context<Self>) {
-        self.completion = completion.map(|completion| single_line(completion).into());
+    /// Sets what is offered while the caret is at the end of the text. Every edit removes it,
+    /// because it belonged to the text before the edit.
+    pub fn set_completion(&mut self, completion: Option<Completion>, cx: &mut Context<Self>) {
+        self.completion = completion;
         cx.notify();
+    }
+
+    /// The completion while it is on show: the caret is at the end and nothing is selected.
+    fn shown_completion(&self) -> Option<&Completion> {
+        let is_caret_at_end =
+            self.line.selection().is_empty() && self.line.caret() == self.line.text().len();
+        self.completion.as_ref().filter(|_| is_caret_at_end)
+    }
+
+    /// Adds the rest the completion offers to the text, and tells whether there was any.
+    fn accept_completion(&mut self, window: &Window, cx: &mut Context<Self>) -> bool {
+        let rest = self.shown_completion().map(|completion| &completion.rest);
+        let Some(rest) = rest.filter(|rest| !rest.is_empty()).cloned() else {
+            return false;
+        };
+        self.line.replace(None, &rest);
+        self.text_changed(window, cx);
+        true
+    }
+
+    /// Right at the end of the text takes the completion; anywhere else it moves the caret.
+    fn move_right(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if !self.accept_completion(window, cx) {
+            self.move_caret(Movement::Right, window, cx);
+        }
     }
 
     pub fn select_all(&mut self, window: &Window, cx: &mut Context<Self>) {
@@ -252,7 +283,7 @@ impl Render for TextInput {
             .track_focus(&self.focus_handle)
             .cursor(CursorStyle::IBeam)
             .on_action(Self::on::<Left>(Self::move_caret, Movement::Left, cx))
-            .on_action(Self::on::<Right>(Self::move_caret, Movement::Right, cx))
+            .on_action(cx.listener(|input, _: &Right, window, cx| input.move_right(window, cx)))
             .on_action(Self::on::<WordLeft>(
                 Self::move_caret,
                 Movement::WordLeft,
@@ -301,6 +332,12 @@ impl Render for TextInput {
             .on_action(cx.listener(|input, _: &Copy, _, cx| input.copy(cx)))
             .on_action(cx.listener(|input, _: &Cut, window, cx| input.cut(window, cx)))
             .on_action(cx.listener(|input, _: &Paste, window, cx| input.paste(window, cx)))
+            .on_action(cx.listener(|input, _: &AcceptCompletion, window, cx| {
+                if !input.accept_completion(window, cx) {
+                    // Tab is for whoever else has a use for it.
+                    cx.propagate();
+                }
+            }))
             .on_action(cx.listener(|_, _: &Submit, _, cx| cx.emit(TextInputEvent::Submitted)))
             .on_action(cx.listener(|_, _: &Cancel, _, cx| cx.emit(TextInputEvent::Cancelled)))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))

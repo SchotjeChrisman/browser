@@ -21,10 +21,16 @@ pub struct PageArea {
 }
 
 /// The card of a window of this size, placed as the generator's `build_content` places it: right
-/// of the sidebar, below the Linux strip, a margin away from the right and bottom edges. Its
+/// of the sidebar, below the Linux strip, a margin away from the right and bottom edges. While
+/// the sidebar is hidden the card takes its width, a margin away from the left edge too. Its
 /// size is in whole pixels, because that is what a web view can be.
-pub fn card_bounds(window: Size<Pixels>) -> Bounds<Pixels> {
-    let origin = point(theme::SIDEBAR_WIDTH, theme::LINUX_STRIP_HEIGHT);
+pub fn card_bounds(window: Size<Pixels>, is_sidebar_shown: bool) -> Bounds<Pixels> {
+    let left = if is_sidebar_shown {
+        theme::SIDEBAR_WIDTH
+    } else {
+        theme::CARD_MARGIN
+    };
+    let origin = point(left, theme::LINUX_STRIP_HEIGHT);
     let width = window.width - origin.x - theme::CARD_MARGIN;
     let height = window.height - origin.y - theme::CARD_MARGIN;
     Bounds::new(
@@ -73,7 +79,7 @@ mod tests {
     use super::*;
 
     fn card_of_the_design() -> Bounds<Pixels> {
-        card_bounds(size(theme::WINDOW_WIDTH, theme::WINDOW_HEIGHT))
+        card_bounds(size(theme::WINDOW_WIDTH, theme::WINDOW_HEIGHT), true)
     }
 
     #[test]
@@ -85,15 +91,23 @@ mod tests {
     }
 
     #[test]
+    fn the_card_takes_the_width_of_a_hidden_sidebar() {
+        let card = card_bounds(size(theme::WINDOW_WIDTH, theme::WINDOW_HEIGHT), false);
+
+        assert_eq!(card.origin, point(px(8.), px(34.)));
+        assert_eq!(card.size, size(px(1424.), px(858.)));
+    }
+
+    #[test]
     fn a_window_too_small_for_a_card_has_an_empty_one() {
-        let card = card_bounds(size(px(200.), px(20.)));
+        let card = card_bounds(size(px(200.), px(20.)), true);
 
         assert_eq!(card.size, size(px(0.), px(0.)));
     }
 
     #[test]
     fn the_page_area_is_the_card_in_whole_pixels() {
-        let card = card_bounds(size(px(1000.5), px(700.75)));
+        let card = card_bounds(size(px(1000.5), px(700.75)), true);
 
         let area = page_area(card, 1.5);
 

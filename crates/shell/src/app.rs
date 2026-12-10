@@ -3,14 +3,18 @@
 //! are carried out here, and what the engine reports comes in here.
 //!
 //! The parts it draws know nothing of it. They get what they show and a sink for what happens
-//! on them: an [`ActionSink`] for the sidebar, an [`InputSink`] for the page. An overlay is one
+//! on them: a [`RequestSink`] for the sidebar, an [`InputSink`] for the page. An overlay is one
 //! more such part, drawn last in [`BrowserWindow::render`]: which one is open is state for this
-//! view, and a text input that takes the focus takes the keyboard from the page by itself.
+//! view (`overlays`), and whatever in it takes the focus takes the keyboard from the page by
+//! itself. The sidebar's requests that open an overlay end in
+//! [`BrowserWindow::on_sidebar_request`], the keys that do in `key_actions`.
 
 mod address_editing;
 mod engine_events;
 mod key_actions;
+mod overlays;
 mod session_saving;
+mod sidebar_requests;
 
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -20,12 +24,12 @@ use browser_core::address::SearchTemplate;
 use browser_core::model::BrowserState;
 use browser_core::state::{Action, Effect};
 use browser_engine::{Engine, EngineEvent, InputEvent};
-use gpui::{ClipboardItem, Context, FocusHandle, Pixels, Task, Window, div, prelude::*, px};
+use gpui::{ClipboardItem, Context, Div, FocusHandle, Pixels, Task, Window, div, prelude::*, px};
 
-use crate::action_sink::ActionSink;
+use self::overlays::OpenOverlay;
 use crate::assets;
-use crate::sidebar::{self, AddressBar};
-use crate::theme;
+use crate::sidebar::{self, AddressBar, RequestSink};
+use crate::theme::{self, Theme};
 use crate::web_view::{self, InputSink, PageArea, WebViews};
 use crate::window_controls;
 
@@ -36,6 +40,10 @@ pub struct BrowserWindow {
     state: BrowserState,
     web_views: WebViews,
     address_bar: AddressBar,
+    /// Not saved: a window starts with its sidebar.
+    is_sidebar_shown: bool,
+    /// The workspace switcher, the command bar or a tab group's menu while one is open.
+    overlay: Option<OpenOverlay>,
     /// The focus of the page area: while it is here, keys go to the page.
     page_focus: FocusHandle,
     search_template: SearchTemplate,
@@ -57,6 +65,7 @@ impl BrowserWindow {
     pub fn new(start: Start, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let is_dark = theme::active(window, cx).is_dark;
         let address_bar = AddressBar::new(cx);
+        let is_sidebar_shown = true;
         let page_focus = cx.focus_handle();
         window.focus(&page_focus, cx);
 
@@ -77,8 +86,10 @@ impl BrowserWindow {
 
         let mut browser = Self {
             state: start.state,
-            web_views: WebViews::new(start.engine, page_area(window), is_dark),
+            web_views: WebViews::new(start.engine, page_area(window, is_sidebar_shown), is_dark),
             address_bar,
+            is_sidebar_shown,
+            overlay: None,
             page_focus,
             search_template: SearchTemplate::default(),
             session_file: start.session_file,
@@ -129,10 +140,11 @@ impl BrowserWindow {
         self.web_views.set_keyboard_focus(has_keyboard_focus);
     }
 
-    /// Runs when the window's size or its scale changes. The scale of a new window arrives after
-    /// its first frame.
+    /// Runs when the window's size or its scale changes, and when the sidebar comes or goes.
+    /// The scale of a new window arrives after its first frame.
     fn sync_page_area(&mut self, window: &mut Window, _: &mut Context<Self>) {
-        self.web_views.set_area(page_area(window));
+        let area = page_area(window, self.is_sidebar_shown);
+        self.web_views.set_area(area);
     }
 
     fn sync_dark_mode(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -141,44 +153,49 @@ impl BrowserWindow {
         // gpui redraws nothing by itself when the system switches between dark and light.
         cx.notify();
     }
+
+    fn sidebar(&self, theme: &Theme, window: &Window, cx: &mut Context<Self>) -> Div {
+        let on_request: RequestSink = Rc::new(cx.listener(Self::on_sidebar_request));
+        let active_tab = self.state.active_tab();
+        let is_page_shown = active_tab.is_some_and(|tab| self.web_views.shows_page(tab.id));
+        let address_bar = self
+            .address_bar
+            .element(active_tab, is_page_shown, theme, window, cx);
+        let tab_icons = |tab| self.web_views.icon(tab);
+        sidebar::sidebar(&self.state, address_bar, &tab_icons, theme, &on_request)
+    }
 }
 
-fn page_area(window: &Window) -> PageArea {
-    let card = web_view::card_bounds(window.viewport_size());
+fn page_area(window: &Window, is_sidebar_shown: bool) -> PageArea {
+    let card = web_view::card_bounds(window.viewport_size(), is_sidebar_shown);
     web_view::page_area(card, window.scale_factor())
 }
 
 impl Render for BrowserWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = theme::active(window, cx);
-        let on_action: ActionSink = Rc::new(cx.listener(|browser, action: &Action, window, cx| {
-            browser.dispatch(action.clone(), window, cx)
-        }));
         let on_page_input: InputSink = Rc::new(cx.listener(Self::on_page_input));
-        let card = web_view::card_bounds(window.viewport_size());
-        let tab_icons = |tab| self.web_views.icon(tab);
+        let card = web_view::card_bounds(window.viewport_size(), self.is_sidebar_shown);
+        let sidebar = self
+            .is_sidebar_shown
+            .then(|| self.sidebar(theme, window, cx));
+        let overlay = self.overlay_element(theme, window, cx);
 
         let root = div()
             .relative()
             .size_full()
+            .rounded(window_controls::corner_radius(window))
             .bg(theme.background)
             .font_family(assets::FONT_FAMILY)
             .text_size(TEXT_SIZE)
             .text_color(theme.text)
-            .child(sidebar::sidebar(
-                &self.state,
-                &self.address_bar,
-                &tab_icons,
-                theme,
-                &on_action,
-                window,
-                cx,
-            ))
-            .child(window_controls::strip(theme))
+            .children(sidebar)
+            .child(window_controls::strip(theme, self.is_sidebar_shown))
             .child(
                 self.web_views
                     .card(card, &self.page_focus, theme, on_page_input),
             )
+            .children(overlay)
             .children(window_controls::resize_edges(window));
         key_actions::listen(root, cx)
     }

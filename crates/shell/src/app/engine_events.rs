@@ -1,5 +1,5 @@
 //! What the engine reports, applied to the window: what a page changed goes to the core as an
-//! action, frames, icons and crashes go to the web views.
+//! action, frames, icons, crashes and failed loads go to the web views.
 
 use std::sync::mpsc::Receiver;
 
@@ -85,7 +85,10 @@ impl BrowserWindow {
                 // A crashed view only loads again when it is restarted.
                 self.web_views.set_crashed(tab, false);
             }
-            EngineEvent::LoadFinished(_) => page_changed(PageChange::Loading(false)),
+            EngineEvent::LoadFinished(_) => {
+                page_changed(PageChange::Loading(false));
+                self.web_views.load_finished(tab);
+            }
             EngineEvent::History {
                 can_go_back,
                 can_go_forward,
@@ -94,9 +97,14 @@ impl BrowserWindow {
                 can_go_back,
                 can_go_forward,
             }),
-            // WebKit shows its own page with the reason, under the address that failed and
-            // without a title, and reports both as it does for any page.
-            EngineEvent::LoadFailed { .. } => {}
+            // WebKit goes on to show its own page with the reason, under the address that
+            // failed and without a title, and reports both as it does for any page. The card
+            // shows the browser's notice in its place.
+            EngineEvent::LoadFailed { url, reason, .. } => {
+                if let Some(address) = parsed(&url) {
+                    self.web_views.load_failed(tab, address, reason);
+                }
+            }
             EngineEvent::OpenRequested { url, .. } => {
                 if let Some(url) = parsed(&url) {
                     self.dispatch(Action::OpenTab { url, group: None }, window, cx);

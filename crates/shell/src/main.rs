@@ -1,13 +1,16 @@
 //! The browser's entry point, the edges only: it reads the environment, loads the session,
 //! starts the engine and opens the window.
 
-mod action_sink;
 mod app;
 mod assets;
+mod favicon;
 mod key_translation;
 mod keymap;
+mod overlay;
+mod parts;
 mod profile;
 mod sidebar;
+mod sidebar_toggle;
 mod tab_cycle;
 mod text_input;
 mod theme;
@@ -22,7 +25,10 @@ use browser_core::model::BrowserState;
 use browser_core::session::{self, LoadError};
 use browser_core::state::Action;
 use browser_engine::{Engine, EngineConfig};
-use gpui::{App, AppContext, Bounds, WindowBounds, WindowDecorations, WindowOptions, size};
+use gpui::{
+    App, AppContext, Bounds, TextRenderingMode, WindowBackgroundAppearance, WindowBounds,
+    WindowDecorations, WindowOptions, size,
+};
 
 use crate::app::{BrowserWindow, Start};
 use crate::profile::Profile;
@@ -31,12 +37,33 @@ use crate::theme::Theme;
 /// Set to `dark` or `light` to keep that theme whatever the system asks for.
 const THEME_VARIABLE: &str = "BROWSER_THEME";
 
+/// How gpui thickens the edges of letters and icons: it reads these variables once, when it
+/// makes its renderer, and has no other way to be told. The design draws the edges as they
+/// are, which is what these values ask for. Left alone, light text on dark comes out a third
+/// heavier than the design's.
+const EDGES_AS_DRAWN: [(&str, &str); 2] = [
+    ("GPUI_FONTS_GAMMA", "1.0"),
+    ("GPUI_FONTS_GRAYSCALE_ENHANCED_CONTRAST", "0"),
+];
+
 fn main() -> ExitCode {
+    ask_for_edges_as_drawn();
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
             eprintln!("browser: {message}");
             ExitCode::FAILURE
+        }
+    }
+}
+
+/// Sets what [`EDGES_AS_DRAWN`] names, except where the user has set a value of their own.
+fn ask_for_edges_as_drawn() {
+    for (variable, value) in EDGES_AS_DRAWN {
+        if std::env::var_os(variable).is_none() {
+            // SAFETY: the environment may only be changed while no other thread reads it. This
+            // is the first thing `main` does: neither the engine nor gpui has started a thread.
+            unsafe { std::env::set_var(variable, value) };
         }
     }
 }
@@ -68,6 +95,9 @@ fn run() -> Result<(), String> {
         if let Some(theme) = forced_theme {
             theme::force(theme, cx);
         }
+        // The design draws text in greys. gpui's own choice on Linux tints the edges of letters
+        // for the stripes of an LCD.
+        cx.set_text_rendering_mode(TextRenderingMode::Grayscale);
         text_input::bind_keys(cx);
         keymap::bind_keys(cx);
         quit_when_the_last_window_closes(cx);
@@ -123,6 +153,8 @@ fn open_browser_window(start: Start, cx: &mut App) {
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         window_decorations: Some(WindowDecorations::Client),
+        // What is outside the window's round corners shows what is behind the window.
+        window_background: WindowBackgroundAppearance::Transparent,
         ..Default::default()
     };
     let opening = cx.open_window(options, |window, cx| {

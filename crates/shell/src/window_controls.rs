@@ -1,6 +1,7 @@
 //! The window's own frame on Linux, where the browser draws it instead of the system: the strip
 //! above the page with minimise, maximise and close, which also moves the window, and the edges
-//! that resize it. Sizes are the generator's `linux_controls`.
+//! that resize it. While the sidebar is hidden the strip runs over its place and holds the
+//! button that brings it back. Sizes are the generator's `linux_controls`.
 
 use gpui::{
     App, Bounds, ClickEvent, CursorStyle, Decorations, Div, MouseButton, MouseDownEvent, Pixels,
@@ -8,11 +9,14 @@ use gpui::{
 };
 
 use crate::assets::Icon;
+use crate::sidebar_toggle::sidebar_toggle;
 use crate::theme::{self, Theme};
 
 const BUTTON_SIZE: Pixels = px(22.);
 const BUTTON_GAP: Pixels = px(8.);
 const STRIP_PADDING_RIGHT: Pixels = px(12.);
+/// As far from the window's left edge as the sidebar's toolbar has the toggle.
+const TOGGLE_LEFT: Pixels = px(16.);
 const ICON_SIZE: Pixels = px(12.);
 const ICON_OPACITY: f32 = 0.8;
 const CLICKS_TO_MAXIMISE: usize = 2;
@@ -38,7 +42,7 @@ type ButtonAction = fn(&ClickEvent, &mut Window, &mut App);
 
 /// The strip above the page: pressing it moves the window, pressing it twice maximises or
 /// restores, and its three buttons do what their icons say.
-pub fn strip(theme: &Theme) -> Div {
+pub fn strip(theme: &Theme, is_sidebar_shown: bool) -> Div {
     // The design has one icon for maximise and restore alike.
     let buttons: [(&str, Icon, ButtonAction); 3] = [
         ("minimise", Icon::Minus, |_, window, _| {
@@ -49,18 +53,23 @@ pub fn strip(theme: &Theme) -> Div {
         }),
         ("close", Icon::Close, |_, window, _| window.remove_window()),
     ];
-    div()
+    let strip = div()
         .absolute()
         .top_0()
-        .left(theme::SIDEBAR_WIDTH)
         .right_0()
         .h(theme::LINUX_STRIP_HEIGHT)
         .flex()
         .items_center()
-        .justify_end()
         .gap(BUTTON_GAP)
         .pr(STRIP_PADDING_RIGHT)
-        .on_mouse_down(MouseButton::Left, move_or_maximise)
+        .on_mouse_down(MouseButton::Left, move_or_maximise);
+    let strip = if is_sidebar_shown {
+        strip.left(theme::SIDEBAR_WIDTH)
+    } else {
+        strip.left_0().pl(TOGGLE_LEFT).child(sidebar_toggle(theme))
+    };
+    strip
+        .child(div().flex_1())
         .children(buttons.map(|(name, icon, action)| button(name, icon, action, theme)))
 }
 
@@ -86,6 +95,26 @@ fn button(name: &'static str, icon: Icon, action: ButtonAction, theme: &Theme) -
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(action)
         .child(icon.element(ICON_SIZE, theme).opacity(ICON_OPACITY))
+}
+
+/// How round the window's corners are: as the design draws them while the window stands free
+/// in a frame of the browser's own, and square otherwise.
+pub fn corner_radius(window: &Window) -> Pixels {
+    let fills_the_screen = window.is_maximized() || window.is_fullscreen();
+    if stands_free(window.window_decorations(), fills_the_screen) {
+        theme::WINDOW_CORNER_RADIUS
+    } else {
+        px(0.)
+    }
+}
+
+/// A window stands free when the browser draws its frame and no edge of it lies against the
+/// screen or another window.
+fn stands_free(decorations: Decorations, fills_the_screen: bool) -> bool {
+    match decorations {
+        Decorations::Client { tiling } => !tiling.is_tiled() && !fills_the_screen,
+        Decorations::Server => false,
+    }
 }
 
 /// The zones along the window's border that resize it. There are none where the system draws
@@ -229,6 +258,24 @@ mod tests {
                 ResizeEdge::BottomRight,
             ]
         );
+    }
+
+    #[test]
+    fn only_a_window_in_the_browsers_own_frame_with_no_edge_tiled_stands_free() {
+        let untiled = Decorations::Client {
+            tiling: Tiling::default(),
+        };
+        let tiled_left = Decorations::Client {
+            tiling: Tiling {
+                left: true,
+                ..Tiling::default()
+            },
+        };
+
+        assert!(stands_free(untiled, false));
+        assert!(!stands_free(untiled, true));
+        assert!(!stands_free(tiled_left, false));
+        assert!(!stands_free(Decorations::Server, false));
     }
 
     #[test]

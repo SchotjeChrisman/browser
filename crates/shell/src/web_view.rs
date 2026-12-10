@@ -9,12 +9,15 @@ mod card;
 mod held_inputs;
 mod images;
 mod layout;
+mod load_failure;
+mod notice;
 mod page_icon;
 mod page_input;
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use browser_core::address;
 use browser_core::model::TabId;
 use browser_core::state::Navigation;
 use browser_engine::{Bitmap, Engine, EngineCommand, InputEvent, ViewId};
@@ -25,6 +28,8 @@ use card::CardContent;
 pub use card::InputSink;
 use held_inputs::HeldInputs;
 pub use layout::{PageArea, card_bounds, page_area};
+use load_failure::LoadFailure;
+use notice::Notice;
 use page_icon::PageIcon;
 
 use crate::theme::Theme;
@@ -49,7 +54,21 @@ struct Page {
     icon: Option<PageIcon>,
     /// The size and scale the engine was last told for this view.
     area: PageArea,
+    /// The address the view was opened with, or the one it has named since.
+    address: Url,
     has_crashed: bool,
+    failure: Option<LoadFailure>,
+}
+
+impl Page {
+    /// What the card says in place of the page, if it is not there to show.
+    fn notice(&self) -> Option<Notice> {
+        if self.has_crashed {
+            return Some(Notice::Crashed);
+        }
+        let failure = self.failure.as_ref()?;
+        Some(Notice::LoadFailed(failure.reason.clone()))
+    }
 }
 
 impl WebViews {
@@ -77,7 +96,9 @@ impl WebViews {
             frame: None,
             icon: None,
             area: self.area,
+            address: url.clone(),
             has_crashed: false,
+            failure: None,
         };
         self.pages.insert(tab, page);
     }
@@ -182,11 +203,15 @@ impl WebViews {
         }
     }
 
-    /// Takes the tab's icon away if it does not stand for the address the tab has gone on to.
+    /// The tab's view has gone on to `address`: an icon that does not stand for it goes, and
+    /// so does the notice of a load that failed at another address.
     pub fn address_changed(&mut self, tab: TabId, address: &Url, window: &mut Window) {
-        if let Some(page) = self.pages.get_mut(&tab)
-            && let Some(outdated) = page.icon.take_if(|icon| !icon.stands_for(address))
-        {
+        let Some(page) = self.pages.get_mut(&tab) else {
+            return;
+        };
+        page.address = address.clone();
+        page.failure.take_if(|failure| !failure.is_of(address));
+        if let Some(outdated) = page.icon.take_if(|icon| !icon.stands_for(address)) {
             images::release(Some(outdated.image), window);
         }
     }
@@ -196,12 +221,45 @@ impl WebViews {
         Some(icon.image.clone())
     }
 
+    /// The icon a page at `address` goes by: the one a tab's page of that site has sent. Of
+    /// several, the oldest tab's, so that the answer is the same from one frame to the next.
+    pub fn icon_for(&self, address: &Url) -> Option<Arc<RenderImage>> {
+        let icons = self.pages.iter().filter_map(|(tab, page)| {
+            let icon = page.icon.as_ref()?;
+            icon.stands_for(address).then_some((tab.0, &icon.image))
+        });
+        let (_, image) = icons.min_by_key(|(tab, _)| *tab)?;
+        Some(image.clone())
+    }
+
     /// A crashed view keeps its last frame, which shows a page that no longer answers, so the
     /// card shows a notice instead until the view loads again.
     pub fn set_crashed(&mut self, tab: TabId, has_crashed: bool) {
         if let Some(page) = self.pages.get_mut(&tab) {
             page.has_crashed = has_crashed;
         }
+    }
+
+    /// The view draws WebKit's own page for a load that failed, so the card shows a notice
+    /// instead until another address or a new try that works takes its place.
+    pub fn load_failed(&mut self, tab: TabId, address: Url, reason: String) {
+        if let Some(page) = self.pages.get_mut(&tab) {
+            page.failure = Some(LoadFailure::new(address, reason));
+        }
+    }
+
+    pub fn load_finished(&mut self, tab: TabId) {
+        if let Some(page) = self.pages.get_mut(&tab) {
+            page.failure
+                .take_if(|failure| !failure.outlasts_a_finished_load());
+        }
+    }
+
+    /// Whether the tab has a page to show: its view is open, has not crashed, and its last load
+    /// did not fail.
+    pub fn shows_page(&self, tab: TabId) -> bool {
+        let page = self.pages.get(&tab);
+        page.is_some_and(|page| page.notice().is_none())
     }
 
     /// The card that shows the view on screen. `focus` is the page area's focus, and `on_input`
@@ -220,8 +278,11 @@ impl WebViews {
         let Some(page) = self.shown.and_then(|shown| self.pages.get(&shown)) else {
             return CardContent::Nothing;
         };
+        if let Some(notice) = page.notice() {
+            let address = address::short_form(&page.address);
+            return CardContent::Notice { notice, address };
+        }
         match &page.frame {
-            _ if page.has_crashed => CardContent::CrashNotice,
             Some(frame) => CardContent::Frame(frame.clone()),
             None => CardContent::Nothing,
         }

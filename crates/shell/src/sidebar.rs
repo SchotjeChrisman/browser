@@ -1,17 +1,24 @@
-//! The column left of the page: the toolbar, the address bar and the tabs of the workspace on
-//! screen. Sizes are the generator's `sidebar_frame`.
+//! The column left of the page: the toolbar, the address bar, the entries of the workspace on
+//! screen and the bar that switches workspace. Sizes are the generator's `sidebar_frame`.
+//!
+//! What is clicked here reaches the window as a [`Request`] through a [`RequestSink`].
 
 mod address_bar;
+mod bottom_bar;
+mod tab_group;
 mod tab_list;
+mod tab_row;
 mod toolbar;
 
-use browser_core::model::BrowserState;
-use gpui::{App, Div, Pixels, Window, div, prelude::*, px};
+use std::rc::Rc;
+
+use browser_core::model::{BrowserState, GroupId};
+use browser_core::state::Action;
+use gpui::{App, Bounds, Div, Pixels, Stateful, Window, div, prelude::*, px};
 
 pub use address_bar::AddressBar;
-pub use tab_list::TabIcons;
+pub use tab_row::TabIcons;
 
-use crate::action_sink::ActionSink;
 use crate::theme::{self, Theme};
 
 const PADDING_TOP: Pixels = px(12.);
@@ -20,33 +27,50 @@ const PADDING_BOTTOM: Pixels = px(12.);
 const PADDING_LEFT: Pixels = px(12.);
 const GAP: Pixels = px(8.);
 
+/// What a click on the sidebar asks the window for.
+pub enum Request {
+    /// An action for the core.
+    Act(Action),
+    /// The workspace label was clicked.
+    OpenWorkspaceSwitcher,
+    /// The "New Tab" row was clicked.
+    OpenCommandBar,
+    /// The header of a tab group was clicked with the right button.
+    OpenGroupMenu {
+        group: GroupId,
+        /// Where the header is in the window, for the menu to open beside it.
+        header: Bounds<Pixels>,
+    },
+}
+
+pub type RequestSink = Rc<dyn Fn(&Request, &mut Window, &mut App)>;
+
 pub fn sidebar(
     state: &BrowserState,
-    address_bar: &AddressBar,
+    address_bar: Stateful<Div>,
     tab_icons: TabIcons,
     theme: &Theme,
-    on_action: &ActionSink,
-    window: &Window,
-    cx: &App,
+    on_request: &RequestSink,
 ) -> Div {
-    let active_tab = state.active_tab();
     div()
         .flex()
         .flex_col()
         .flex_none()
         .gap(GAP)
+        .line_height(theme::LINE_HEIGHT)
         .w(theme::SIDEBAR_WIDTH)
         .h_full()
         .pt(PADDING_TOP)
         .pr(PADDING_RIGHT)
         .pb(PADDING_BOTTOM)
         .pl(PADDING_LEFT)
-        .child(toolbar::toolbar(active_tab, theme, on_action))
-        .child(address_bar.element(active_tab, theme, window, cx))
+        .child(toolbar::toolbar(state.active_tab(), theme, on_request))
+        .child(address_bar)
         .child(tab_list::tab_list(
             state.active_workspace(),
             tab_icons,
             theme,
-            on_action,
+            on_request,
         ))
+        .child(bottom_bar::bottom_bar(state, theme, on_request))
 }

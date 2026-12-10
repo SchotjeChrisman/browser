@@ -1,0 +1,214 @@
+{
+  "version": 1,
+  "active_workspace": 0,
+  "next_id": 60,
+  "workspaces": [
+    {
+      "id": 0,
+      "name": "Personal",
+      "color": "violet",
+      "active_tab": 1,
+      "pinned": [
+        {
+          "kind": "group",
+          "id": 10,
+          "name": "Tools",
+          "color": "violet",
+          "is_collapsed": false,
+          "tabs": [
+            {
+              "id": 11,
+              "url": "@pages@/four.html",
+              "title": "Fixture four"
+            },
+            {
+              "id": 12,
+              "url": "https://example.org/",
+              "title": ""
+            }
+          ]
+        },
+        {
+          "kind": "tab",
+          "id": 13,
+          "url": "@pages@/three.html",
+          "title": "Fixture three — pinned"
+        }
+      ],
+      "tabs": [
+        {
+          "kind": "group",
+          "id": 20,
+          "name": "Reading",
+          "color": "teal",
+          "is_collapsed": false,
+          "tabs": [
+            {
+              "id": 21,
+              "url": "@pages@/three.html",
+              "title": "Notes on fixtures"
+            },
+            {
+              "id": 22,
+              "url": "@pages@/three.html",
+              "title": ""
+            },
+            {
+              "id": 23,
+              "url": "https://www.example.com/documents",
+              "title": "Example documents with a long title"
+            }
+          ]
+        },
+        {
+          "kind": "tab",
+          "id": 1,
+          "url": "@pages@/one.html",
+          "title": ""
+        },
+        {
+          "kind": "tab",
+          "id": 2,
+          "url": "@pages@/two.html",
+          "title": ""
+        },
+        {
+          "kind": "tab",
+          "id": 3,
+          "url": "@pages@/three.html",
+          "title": ""
+        },
+        {
+          "kind": "group",
+          "id": 30,
+          "name": "Later",
+          "color": "amber",
+          "is_collapsed": true,
+          "tabs": [
+            {
+              "id": 31,
+              "url": "https://example.net/0",
+              "title": "Later 1"
+            },
+            {
+              "id": 32,
+              "url": "https://example.net/1",
+              "title": "Later 2"
+            },
+            {
+              "id": 33,
+              "url": "https://example.net/2",
+              "title": "Later 3"
+            },
+            {
+              "id": 34,
+              "url": "https://example.net/3",
+              "title": "Later 4"
+            }
+          ]
+        },
+        {
+          "kind": "tab",
+          "id": 41,
+          "url": "@pages@/three.html#1",
+          "title": "Spare tab 1"
+        },
+        {
+          "kind": "tab",
+          "id": 42,
+          "url": "@pages@/three.html#2",
+          "title": "Spare tab 2"
+        },
+        {
+          "kind": "tab",
+          "id": 43,
+          "url": "@pages@/three.html#3",
+          "title": "Spare tab 3"
+        },
+        {
+          "kind": "tab",
+          "id": 44,
+          "url": "@pages@/three.html#4",
+          "title": "Spare tab 4"
+        },
+        {
+          "kind": "tab",
+          "id": 45,
+          "url": "@pages@/three.html#5",
+          "title": "Spare tab 5"
+        },
+        {
+          "kind": "tab",
+          "id": 46,
+          "url": "@pages@/three.html#6",
+          "title": "Spare tab 6"
+        },
+        {
+          "kind": "tab",
+          "id": 47,
+          "url": "@pages@/three.html#7",
+          "title": "Spare tab 7"
+        },
+        {
+          "kind": "tab",
+          "id": 48,
+          "url": "@pages@/three.html#8",
+          "title": "Spare tab 8"
+        },
+        {
+          "kind": "tab",
+          "id": 49,
+          "url": "@pages@/three.html#9",
+          "title": "Spare tab 9"
+        },
+        {
+          "kind": "tab",
+          "id": 50,
+          "url": "@pages@/three.html#10",
+          "title": "Spare tab 10"
+        },
+        {
+          "kind": "tab",
+          "id": 51,
+          "url": "@pages@/three.html#11",
+          "title": "Spare tab 11"
+        },
+        {
+          "kind": "tab",
+          "id": 52,
+          "url": "@pages@/width.html",
+          "title": "Fixture width"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Work",
+      "color": "teal",
+      "active_tab": 6,
+      "pinned": [
+        {
+          "kind": "tab",
+          "id": 8,
+          "url": "https://example.org/board",
+          "title": "example / browser"
+        }
+      ],
+      "tabs": [
+        {
+          "kind": "tab",
+          "id": 6,
+          "url": "@pages@/four.html",
+          "title": ""
+        },
+        {
+          "kind": "tab",
+          "id": 7,
+          "url": "@pages@/three.html",
+          "title": "Fixture three"
+        }
+      ]
+    }
+  ],
+  "history": []
+}

@@ -1,6 +1,7 @@
 //! The design's colours and shared sizes, copied once from the design generator
-//! (`browser_design.py`: the two `Theme` blocks, `WORKSPACES`, `GROUP_COLORS`, `SCRIM` and the
-//! module-level sizes), and the choice between the dark and the light theme.
+//! (`browser_design.py`: the two `Theme` blocks, `WORKSPACES`, `GROUP_COLORS`, `SCRIM`, the
+//! shadow of `popover` and the module-level sizes), and the choice between the dark and the
+//! light theme.
 
 use browser_core::model::{GroupColor, WorkspaceColor};
 use gpui::{App, Global, Pixels, Rgba, Window, WindowAppearance, px};
@@ -10,13 +11,19 @@ pub const WINDOW_HEIGHT: Pixels = px(900.);
 pub const SIDEBAR_WIDTH: Pixels = px(264.);
 pub const CARD_MARGIN: Pixels = px(8.);
 pub const LINUX_STRIP_HEIGHT: Pixels = px(34.);
+/// How round the design draws the corners of the window.
+pub const WINDOW_CORNER_RADIUS: Pixels = px(12.);
+/// The size the generator draws an icon at unless it names another.
+pub const ICON_SIZE: Pixels = px(16.);
+/// How high a line of text is in the rows of the sidebar and of the overlays, whatever the
+/// size of its letters. The design centres each text in its row; an even height does too. An
+/// odd one starts half a pixel off, and gpui then draws the text a pixel too high.
+pub const LINE_HEIGHT: Pixels = px(20.);
 
 /// What dims the window behind the command bar.
-#[expect(
-    dead_code,
-    reason = "the command bar of the next step dims the window with it"
-)]
 pub const SCRIM: Rgba = color(0x0000_004D);
+/// The colour of the shadow under a popover.
+pub const POPOVER_SHADOW: Rgba = color(0x0000_0059);
 
 #[derive(Debug, PartialEq)]
 pub struct Theme {
@@ -68,10 +75,6 @@ pub static LIGHT: Theme = Theme {
     danger: color(0xD124_2FFF),
 };
 
-#[expect(
-    dead_code,
-    reason = "the workspace header and switcher of the next step draw it"
-)]
 pub const fn workspace_color(workspace_color: WorkspaceColor) -> Rgba {
     match workspace_color {
         WorkspaceColor::Violet => color(0xA99B_FFFF),
@@ -80,7 +83,6 @@ pub const fn workspace_color(workspace_color: WorkspaceColor) -> Rgba {
     }
 }
 
-#[expect(dead_code, reason = "the tab groups of the next step draw it")]
 pub const fn group_color(group_color: GroupColor) -> Rgba {
     match group_color {
         GroupColor::Teal => color(0x5FD4_C4FF),

@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Fixture width</title>
+<link rel="stylesheet" href="fixture.css">
+<h1 style="color: #6639ba">Fixture width</h1>
+<p id="report"></p>
+<script>
+  // The title tells how wide the page is drawn, so the session file shows the card's width.
+  const showWidth = () => {
+    document.title = "width: " + innerWidth;
+    document.getElementById("report").textContent = document.title;
+  };
+  addEventListener("resize", showWidth);
+  showWidth();
+</script>
+</html>

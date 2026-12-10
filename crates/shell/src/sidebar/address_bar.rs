@@ -11,13 +11,12 @@ use url::Url;
 use crate::assets::Icon;
 use crate::keymap::EditAddress;
 use crate::text_input::TextInput;
-use crate::theme::Theme;
+use crate::theme::{ICON_SIZE, Theme};
 
 const HEIGHT: Pixels = px(36.);
 const PADDING_X: Pixels = px(12.);
 const GAP: Pixels = px(8.);
 const CORNER_RADIUS: Pixels = px(10.);
-const ICON_SIZE: Pixels = px(16.);
 const ICON_OPACITY: f32 = 0.5;
 /// As high as the caret the text input draws.
 const LINE_HEIGHT: Pixels = px(16.);
@@ -65,9 +64,11 @@ impl AddressBar {
         self.input.read(cx).text().to_owned()
     }
 
+    /// `is_page_shown` is false while the card shows a notice in place of the tab's page.
     pub fn element(
         &self,
         active_tab: Option<&Tab>,
+        is_page_shown: bool,
         theme: &Theme,
         window: &Window,
         cx: &App,
@@ -88,7 +89,7 @@ impl AddressBar {
                 .child(icon_slot(Some(Icon::Search), theme))
                 .child(self.input.clone());
         }
-        let is_secure = active_tab.is_some_and(|tab| tab.url.scheme() == SECURE_SCHEME);
+        let is_secure = active_tab.is_some_and(|tab| is_secure(&tab.url, is_page_shown));
         let address = match active_tab {
             Some(tab) => div().child(address::short_form(&tab.url)),
             None => div().text_color(theme.text_faint).child(PLACEHOLDER),
@@ -99,11 +100,32 @@ impl AddressBar {
     }
 }
 
-/// The lock claims a secure connection, so it is drawn for those only. The slot keeps its width
-/// without an icon: the address must not jump sideways when the bar is clicked.
+/// The lock claims a secure connection, so it is drawn for those only: not for a page that did
+/// not load or has stopped, whatever its address says.
+fn is_secure(address: &Url, is_page_shown: bool) -> bool {
+    is_page_shown && address.scheme() == SECURE_SCHEME
+}
+
+/// The slot keeps its width without an icon: the address must not jump sideways when the bar is
+/// clicked.
 fn icon_slot(icon: Option<Icon>, theme: &Theme) -> Div {
     div()
         .flex_none()
         .size(ICON_SIZE)
         .children(icon.map(|icon| icon.element(ICON_SIZE, theme).opacity(ICON_OPACITY)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_an_https_page_that_is_shown_gets_the_lock() {
+        let https = Url::parse("https://example.org/").unwrap();
+        let http = Url::parse("http://example.org/").unwrap();
+
+        assert!(is_secure(&https, true));
+        assert!(!is_secure(&https, false));
+        assert!(!is_secure(&http, true));
+    }
 }

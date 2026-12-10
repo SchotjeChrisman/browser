@@ -7,21 +7,22 @@
 use std::ops::Range;
 
 use gpui::{
-    App, Bounds, ContentMask, Element, ElementId, ElementInputHandler, Entity, Font,
+    App, Bounds, ContentMask, Edges, Element, ElementId, ElementInputHandler, Entity, Font,
     GlobalElementId, Hsla, InspectorElementId, LayoutId, PaintQuad, Pixels, Point, Rgba,
     ShapedLine, SharedString, Style, TextAlign, TextRun, UnderlineStyle, Window, fill, point, px,
     relative, size,
 };
 
 use super::TextInput;
+use super::edited_line::single_line;
 use crate::theme;
 
-/// The command bar of the design draws its caret 2 wide with 1 free before the completion.
+/// The command bar of the design draws its caret 2 wide after the text's end, with 1 free
+/// before it and 1 free between it and the completion.
 const CARET_WIDTH: Pixels = px(2.);
 const CARET_GAP: Pixels = px(1.);
-/// The caret stands on the boundary between two characters, this much of it on either side,
-/// so that it covers neither. The text starts as far in, for the caret before its first
-/// character.
+/// Between two characters the caret stands on their boundary, this much of it on either side,
+/// so that it covers neither. Before the first character it reaches as far out of the input.
 const CARET_OVERHANG: Pixels = px(1.);
 /// The design shows no selected text, so the selection is the accent colour, thinned until
 /// the text on it stays readable in both themes.
@@ -53,7 +54,13 @@ impl PaintedLine {
     }
 
     fn caret_bounds(&self, caret: usize) -> Bounds<Pixels> {
-        let left = self.text_left() + self.line.x_for_index(caret) - CARET_OVERHANG;
+        let boundary = self.text_left() + self.line.x_for_index(caret);
+        let is_after_text = caret == self.line.len();
+        let left = if is_after_text {
+            boundary + CARET_GAP
+        } else {
+            boundary - CARET_OVERHANG
+        };
         Bounds::new(
             point(left, self.bounds.top()),
             size(CARET_WIDTH, self.bounds.size.height),
@@ -66,12 +73,22 @@ impl PaintedLine {
 
     /// Where the greyed text starts: after the caret at the text's end.
     fn greyed_origin(&self) -> Point<Pixels> {
-        let after_caret = self.line.width() + CARET_OVERHANG + CARET_GAP;
+        let after_caret = self.line.width() + CARET_GAP + CARET_WIDTH + CARET_GAP;
         point(self.text_left() + after_caret, self.bounds.top())
     }
 
     fn text_left(&self) -> Pixels {
-        self.bounds.left() + CARET_OVERHANG - self.scroll_offset
+        self.bounds.left() - self.scroll_offset
+    }
+
+    /// What may be drawn on: the input, and left of it the half of a caret that stands before
+    /// the first character.
+    fn drawn_area(&self) -> Bounds<Pixels> {
+        let left_overhang = Edges {
+            left: CARET_OVERHANG,
+            ..Edges::default()
+        };
+        self.bounds.extend(left_overhang)
     }
 }
 
@@ -148,7 +165,7 @@ impl Element for LineElement {
         let scroll_offset = scroll_offset_showing(
             line.x_for_index(input.line.caret()),
             line.width(),
-            bounds.size.width - CARET_WIDTH,
+            bounds.size.width - CARET_GAP - CARET_WIDTH,
             previous_scroll_offset.unwrap_or_default(),
         );
         let painted = PaintedLine {
@@ -190,7 +207,8 @@ impl Element for LineElement {
             cx,
         );
         let painted = prepared.painted;
-        window.with_content_mask(Some(ContentMask { bounds }), |window| {
+        let drawn_area = painted.drawn_area();
+        window.with_content_mask(Some(ContentMask { bounds: drawn_area }), |window| {
             if let Some(selection) = prepared.selection {
                 window.paint_quad(selection);
             }
@@ -215,9 +233,8 @@ impl TextInput {
         if self.line.text().is_empty() {
             return Some(self.placeholder.clone());
         }
-        let is_caret_at_end =
-            self.line.selection().is_empty() && self.line.caret() == self.line.text().len();
-        self.completion.clone().filter(|_| is_caret_at_end)
+        let completion = self.shown_completion()?;
+        Some(single_line(&format!("{}{}", completion.rest, completion.note)).into())
     }
 }
 

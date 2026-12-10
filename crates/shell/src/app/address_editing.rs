@@ -1,6 +1,7 @@
 //! Editing the address bar: Ctrl+L or a click opens it, Enter goes where the text says, Escape
 //! and anything else that takes the focus away leave the address as it was. The bar is open for
-//! as long as its input has the focus, so closing it is giving the focus to the page.
+//! as long as its input has the focus, so closing it is giving the focus to the page. The bar is
+//! in the sidebar, so Ctrl+L brings a hidden sidebar back.
 
 use browser_core::address::{self, Destination};
 use browser_core::state::Action;
@@ -11,6 +12,8 @@ use crate::text_input::{TextInput, TextInputEvent};
 
 impl BrowserWindow {
     pub(super) fn edit_address(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_overlay(window, cx);
+        self.set_sidebar_shown(true, window, cx);
         let address = self.state.active_tab().map(|tab| &tab.url);
         self.address_bar.start_editing(address, window, cx);
     }
