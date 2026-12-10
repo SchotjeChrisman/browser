@@ -1,0 +1,240 @@
+{
+  "version": 1,
+  "active_workspace": 2,
+  "next_id": 36,
+  "workspaces": [
+    {
+      "id": 2,
+      "name": "Personal",
+      "color": "violet",
+      "active_tab": 1,
+      "pinned": [
+        {
+          "kind": "group",
+          "id": 3,
+          "name": "Homelab",
+          "color": "violet",
+          "is_collapsed": false,
+          "tabs": [
+            {
+              "id": 4,
+              "url": "https://pve01.example/",
+              "title": "Proxmox — pve01"
+            },
+            {
+              "id": 5,
+              "url": "https://netbird.example/peers",
+              "title": "NetBird — Peers"
+            }
+          ]
+        },
+        {
+          "kind": "tab",
+          "id": 6,
+          "url": "https://nixos-search.example/packages",
+          "title": "NixOS Search — Packages"
+        },
+        {
+          "kind": "tab",
+          "id": 7,
+          "url": "https://fonoteca.example/",
+          "title": "Fonoteca"
+        }
+      ],
+      "tabs": [
+        {
+          "kind": "group",
+          "id": 8,
+          "name": "Browser research",
+          "color": "teal",
+          "is_collapsed": false,
+          "tabs": [
+            {
+              "id": 9,
+              "url": "https://servo.example/",
+              "title": "Servo — Embedding"
+            },
+            {
+              "id": 10,
+              "url": "https://cef.example/general-usage",
+              "title": "CEF — General Usage"
+            },
+            {
+              "id": 11,
+              "url": "https://webkitgtk.example/reference",
+              "title": "WebKitGTK — API reference"
+            }
+          ]
+        },
+        {
+          "kind": "tab",
+          "id": 1,
+          "url": "https://git.example/pull-requests.html",
+          "title": ""
+        },
+        {
+          "kind": "tab",
+          "id": 12,
+          "url": "https://hn.example/",
+          "title": "Hacker News"
+        },
+        {
+          "kind": "tab",
+          "id": 13,
+          "url": "https://docs.example/css/anchor-positioning",
+          "title": "Anchor positioning — MDN"
+        },
+        {
+          "kind": "group",
+          "id": 14,
+          "name": "Reading",
+          "color": "amber",
+          "is_collapsed": true,
+          "tabs": [
+            {
+              "id": 15,
+              "url": "https://wiki.example/article-1",
+              "title": "Article 1"
+            },
+            {
+              "id": 16,
+              "url": "https://wiki.example/article-2",
+              "title": "Article 2"
+            },
+            {
+              "id": 17,
+              "url": "https://wiki.example/article-3",
+              "title": "Article 3"
+            },
+            {
+              "id": 18,
+              "url": "https://wiki.example/article-4",
+              "title": "Article 4"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "name": "Work",
+      "color": "teal",
+      "active_tab": 19,
+      "pinned": [
+        {
+          "kind": "tab",
+          "id": 21,
+          "url": "https://tracker.example/board",
+          "title": "Sprint board — Tracker"
+        },
+        {
+          "kind": "tab",
+          "id": 22,
+          "url": "https://figcraft.example/design-system",
+          "title": "Design system — FigCraft"
+        },
+        {
+          "kind": "group",
+          "id": 23,
+          "name": "Client sites",
+          "color": "green",
+          "is_collapsed": false,
+          "tabs": [
+            {
+              "id": 24,
+              "url": "https://wp-staging.example/wp-admin",
+              "title": "Staging — wp-admin"
+            },
+            {
+              "id": 25,
+              "url": "https://wp-production.example/wp-admin",
+              "title": "Production — wp-admin"
+            }
+          ]
+        }
+      ],
+      "tabs": [
+        {
+          "kind": "tab",
+          "id": 19,
+          "url": "https://tracker.example/sprint.html",
+          "title": ""
+        },
+        {
+          "kind": "group",
+          "id": 26,
+          "name": "Release 2.4",
+          "color": "rose",
+          "is_collapsed": false,
+          "tabs": [
+            {
+              "id": 27,
+              "url": "https://docs.example/changelog-draft",
+              "title": "Changelog draft — Docs"
+            },
+            {
+              "id": 28,
+              "url": "https://git.example/pipelines/812",
+              "title": "Deploy pipeline #812"
+            }
+          ]
+        },
+        {
+          "kind": "group",
+          "id": 29,
+          "name": "Invoices",
+          "color": "blue",
+          "is_collapsed": true,
+          "tabs": [
+            {
+              "id": 30,
+              "url": "https://wiki.example/invoice-1",
+              "title": "Invoice 1"
+            },
+            {
+              "id": 31,
+              "url": "https://wiki.example/invoice-2",
+              "title": "Invoice 2"
+            },
+            {
+              "id": 32,
+              "url": "https://wiki.example/invoice-3",
+              "title": "Invoice 3"
+            }
+          ]
+        },
+        {
+          "kind": "tab",
+          "id": 33,
+          "url": "https://cloud-console.example/eu-central-1",
+          "title": "Console — eu-central-1"
+        }
+      ]
+    },
+    {
+      "id": 34,
+      "name": "Research",
+      "color": "orange",
+      "active_tab": 35,
+      "pinned": [],
+      "tabs": [
+        {
+          "kind": "tab",
+          "id": 35,
+          "url": "https://wiki.example/reading-list",
+          "title": "Reading list"
+        }
+      ]
+    }
+  ],
+  "history": [
+    {
+      "url": "https://servo.example/blog",
+      "title": ""
+    },
+    {
+      "url": "https://nixos-search.example/options?query=services.xserver",
+      "title": "services.xserver — NixOS Search"
+    }
+  ]
+}
