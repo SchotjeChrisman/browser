@@ -1,0 +1,45 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>loaded</title>
+<style>
+  body { margin: 0; height: 3000px; font: 16px sans-serif;
+         background: repeating-linear-gradient(#ffffff 0 300px, #c8f7c5 300px 600px, #c5d9f7 600px 900px); }
+  #red { position: absolute; left: 40px; top: 40px; width: 100px; height: 100px; background: #ff0000; }
+  #button { position: absolute; left: 200px; top: 40px; width: 160px; height: 40px; }
+  #input { position: absolute; left: 200px; top: 100px; width: 300px; height: 30px; font-size: 18px; }
+  #status { position: fixed; left: 40px; top: 180px; padding: 8px; background: #222; color: #fff; }
+  #spinner { position: fixed; left: 600px; top: 40px; width: 60px; height: 60px; background: #8a2be2; }
+  .band { position: absolute; left: 40px; font-size: 28px; }
+  @media (prefers-color-scheme: dark) { #status { background: #fff; color: #000; } }
+</style>
+<div id="red"></div>
+<button id="button">click me</button>
+<input id="input" autofocus>
+<div id="status"></div>
+<div id="spinner"></div>
+<div class="band" style="top: 320px">band 300</div>
+<div class="band" style="top: 620px">band 600</div>
+<div class="band" style="top: 920px">band 900</div>
+<div class="band" style="top: 1220px">band 1200</div>
+<script>
+  const darkQuery = matchMedia('(prefers-color-scheme: dark)');
+  let seconds = 0;
+  function showStatus() {
+    status.textContent = `counter ${seconds} | scrollY ${Math.round(scrollY)} | dark ${darkQuery.matches}`;
+  }
+  const status = document.getElementById('status');
+  document.getElementById('button').onclick = (event) => {
+    event.target.textContent = 'clicked';
+    event.target.style.background = '#ffd43b';
+    document.title = 'clicked';
+  };
+  document.getElementById('input').oninput = (event) => { document.title = 'typed:' + event.target.value; };
+  addEventListener('scroll', () => { document.title = 'scrolled:' + Math.round(scrollY); showStatus(); });
+  darkQuery.onchange = () => { document.title = 'dark:' + darkQuery.matches; showStatus(); };
+  setInterval(() => { seconds += 1; showStatus(); }, 1000);
+  showStatus();
+  // Repaints every frame so the received frame rate can be measured.
+  const spinner = document.getElementById('spinner');
+  function spin(now) { spinner.style.transform = `rotate(${now / 10}deg)`; requestAnimationFrame(spin); }
+  requestAnimationFrame(spin);
+</script>

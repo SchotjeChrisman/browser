@@ -1,0 +1,14 @@
+# Throwaway spike: GPUI window showing a WPE WebKit page. Deleted after milestone 1.
+[package]
+name = "spike"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+gpui = "=0.3.0"
+gpui_platform = { version = "=0.3.0", features = ["wayland"] }
+image = { version = "0.25", default-features = false }
+wpe-webkit = "2.54.3"
+wpe-platform = "2.54.3"
+glib = "0.22"

@@ -1,0 +1,11 @@
+# Throwaway image for the GPUI + WPE WebKit spike. Deleted after milestone 1.
+FROM docker.io/archlinux:latest
+RUN pacman -Syu --noconfirm --needed \
+        rust pkgconf gcc clang \
+        wpewebkit glib-networking \
+        sway grim wtype wlr-protocols \
+        mesa vulkan-swrast vulkan-icd-loader \
+        wayland libxkbcommon fontconfig ttf-dejavu \
+    && pacman -Scc --noconfirm
+ENV CARGO_HOME=/cargo CARGO_TARGET_DIR=/target
+WORKDIR /spike
