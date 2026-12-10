@@ -1,0 +1,17 @@
+[package]
+name = "browser-shell"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "browser"
+path = "src/main.rs"
+
+[dependencies]
+browser-core = { path = "../core" }
+browser-engine = { path = "../engine" }
+gpui = "=0.3.0"
+gpui_platform = { version = "=0.3.0", features = ["wayland"] }
+# The version gpui itself uses: a web page's frame becomes a gpui RenderImage through its types.
+image = { version = "0.25", default-features = false }
+url = "2"
