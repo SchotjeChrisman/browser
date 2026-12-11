@@ -1,0 +1,76 @@
+# Builds WPE WebKit from source and the browser against it with the flake, as a NixOS desktop
+# would. WebKit takes hours, so the Nix store is kept in the Actions cache: a new build happens
+# only when its recipe or the pinned nixpkgs changes.
+name: Nix
+
+on:
+  push:
+    paths:
+      - flake.nix
+      - flake.lock
+      - nix/**
+      - Cargo.toml
+      - Cargo.lock
+      - crates/**
+      - assets/**
+      - .github/workflows/nix.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # cache-nix-action deletes the store it replaces, so the 10 GB cache holds one copy.
+  actions: write
+
+concurrency:
+  group: nix-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    # GitHub stops every job at 6 hours; this ends it first so the log says so.
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The runner's root disk has about 14 GB free and a WebKit build alone needs more. The
+      # second disk at /mnt takes the build folders, and swap there keeps the largest WebKit
+      # sources from running four compilers out of 16 GB of memory.
+      - name: Make room for the WebKit build
+        run: |
+          df -h / /mnt
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo fallocate -l 16G /mnt/swapfile
+          sudo chmod 600 /mnt/swapfile
+          sudo mkswap /mnt/swapfile
+          sudo swapon /mnt/swapfile
+          sudo mkdir -m 0755 /mnt/nix-build
+          df -h / /mnt
+          free -h
+
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        with:
+          extra_nix_config: |
+            build-dir = /mnt/nix-build
+
+      - name: Restore the Nix store
+        uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: nix-${{ hashFiles('flake.lock', 'nix/**', 'Cargo.lock', 'crates/**', 'assets/**') }}
+          # A store from an earlier run still holds WebKit when only the browser changed.
+          restore-prefixes-first-match: nix-
+          gc-max-store-size-linux: 8G
+          purge: true
+          purge-prefixes: nix-
+          purge-created: 0
+          purge-primary-key: never
+
+      # Its own step, so the log shows how long WebKit takes apart from the browser.
+      - name: Build WPE WebKit
+        run: nix build --print-build-logs --out-link result-wpewebkit .#wpewebkit
+
+      - name: Build the browser
+        run: nix build --print-build-logs .#browser
+
+      - name: Check the flake
+        run: nix flake check --print-build-logs

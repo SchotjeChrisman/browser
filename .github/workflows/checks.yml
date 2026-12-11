@@ -1,0 +1,36 @@
+# Formatting, lints and every test, in the same container as local development, which carries a
+# ready-built WPE WebKit; the WebKit built from source is the Nix workflow's job.
+name: Checks
+
+on:
+  push:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      BROWSER_CARGO_HOME: ${{ github.workspace }}/../cargo
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Keep downloaded crates
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.BROWSER_CARGO_HOME }}/registry
+          key: cargo-registry-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-registry-
+
+      - name: Format
+        run: scripts/dev.sh cargo fmt --all --check
+
+      - name: Lints
+        run: scripts/dev.sh cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Tests
+        run: scripts/dev.sh cargo test --workspace
