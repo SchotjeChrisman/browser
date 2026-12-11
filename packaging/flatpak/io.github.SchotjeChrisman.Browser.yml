@@ -24,7 +24,8 @@ modules:
     build-commands:
       - printf '%s\n' '"unifdef-2.12\n"' > version.h
       - install -d /app/bin
-      - cc -O2 -o /app/bin/unifdef unifdef.c
+      # It names a variable constexpr, a keyword since C23, which the SDK's compiler defaults to.
+      - cc -std=gnu11 -O2 -o /app/bin/unifdef unifdef.c
     cleanup:
       - "*"
     sources:
