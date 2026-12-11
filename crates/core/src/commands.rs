@@ -859,19 +859,13 @@ mod tests {
             "chris:secret@127.1",
             "ftp://chris:secret@example.org",
             "mailto:chris:secret@example.org",
+            "https://example.org/login as chris:secret@example.org",
         ] {
             assert!(listed(&state, typed).is_empty(), "{typed}");
         }
-        for typed in [
-            "https://example.org/login as chris:secret@example.org",
-            "https://chris:sec\tret@example.org",
-        ] {
-            assert_eq!(titles(&state, typed, ResultKind::Url).len(), 1, "{typed:?}");
-            assert!(
-                titles(&state, typed, ResultKind::Search).is_empty(),
-                "{typed:?}"
-            );
-        }
+        let typed = "https://chris:sec\tret@example.org";
+        assert_eq!(titles(&state, typed, ResultKind::Url).len(), 1);
+        assert!(titles(&state, typed, ResultKind::Search).is_empty());
     }
 
     #[test]

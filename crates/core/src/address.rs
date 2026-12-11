@@ -24,7 +24,8 @@
 //!    (`chris:secret@example.org is down`, `https://chris:secret@example.org:x`,
 //!    `ftp://chris:secret@example.org`, `mailto:chris:secret@example.org`). A password is only
 //!    looked for inside one word, so `fatal: could not read from git@github.com` and
-//!    `chris:my secret@example.org` are searches.
+//!    `chris:my secret@example.org` are searches. Text with whitespace that holds a password is
+//!    never loaded either, not even behind a loadable scheme (`https://chris:secret@example.org/ x`).
 //!
 //!    Text that is one such word with no scheme in front loads as `https`, exactly as if
 //!    `https://` had been typed in front, where the parser skips the `//` such a word may start
@@ -32,9 +33,10 @@
 //!    addresses, so a guessed scheme never sends a password unencrypted. It is not loaded when
 //!    it is no URL even with `https://` in front (`chris:secret@`), or when its host is an IPv4
 //!    address not written as four decimal numbers without leading zeros (`chris:secret@127.1`,
-//!    `chris:secret@010.0.0.1`). The word before the colon is a scheme instead of a user name
-//!    only when it is one of [`LOADABLE_SCHEMES`] or [`SEARCHED_SCHEMES`], so
-//!    `mailto:chris@example.org` stays a search.
+//!    `chris:secret@010.0.0.1`), or when the sign-in details hold more than one colon
+//!    (`view-source:chris:secret@example.org`): the first word is then a scheme, not a user name.
+//!    With one colon, the word before it is a scheme instead of a user name only when it is one of
+//!    [`LOADABLE_SCHEMES`] or [`SEARCHED_SCHEMES`], so `mailto:chris@example.org` stays a search.
 //! 5. A bare host, with or without a port, path, query and fragment, is a URL. A host is
 //!    `localhost` or a name under it, an IPv4 address written as four decimal numbers without
 //!    leading zeros, a bracketed IPv6 address, or a name with a dot in it. Local names and IP
@@ -76,6 +78,8 @@ const LOCAL_NAME: &str = "localhost";
 const AUTHORITY_START: &str = "//";
 /// What ends the host and port. The parser reads a backslash as a slash in web URLs.
 const AUTHORITY_END: [char; 4] = ['/', '\\', '?', '#'];
+/// What the parser reads as a slash in web URLs.
+const SLASHES: [char; 2] = ['/', '\\'];
 /// What ends the path: the query starts at `?`, the fragment at `#`.
 const PATH_END: [char; 2] = ['?', '#'];
 
@@ -94,6 +98,10 @@ pub enum Destination {
 pub fn resolve(text: &str, search_template: &SearchTemplate) -> Destination {
     let text = text.trim();
     if text.is_empty() {
+        return Destination::Empty;
+    }
+    let has_whitespace = text.contains(char::is_whitespace);
+    if has_whitespace && holds_password(text) {
         return Destination::Empty;
     }
     match typed_url(text).filter(is_loadable) {
@@ -271,15 +279,23 @@ pub fn is_loadable(url: &Url) -> bool {
 }
 
 /// Whether the word has the shape `user:password@host`, with or without a scheme and slashes in
-/// front.
-// ponytail: a password behind other characters in a word (`(https://chris:secret@example.org)`) is
-// not found. Look behind every `//` if that bites.
+/// front, or holds that shape behind a `//` anywhere in it, as in
+/// `view-source:https://alice:secret@example.org/`.
 fn has_password(word: &str) -> bool {
     has_password_without_scheme(word)
         || scheme_and_rest(word).is_some_and(|(_, after_scheme)| {
             // The parser skips the slashes between a scheme and the sign-in details, however many.
-            starts_with_password(after_scheme.trim_start_matches(['/', '\\']))
+            starts_with_password(after_scheme.trim_start_matches(SLASHES))
         })
+        || behind_double_slashes(word).any(starts_with_password)
+}
+
+/// What follows each run of two or more slashes in the word, the slashes left out.
+fn behind_double_slashes(word: &str) -> impl Iterator<Item = &str> {
+    word.match_indices(SLASHES)
+        .map(|(start, _)| &word[start..])
+        .filter(|from_slash| from_slash[1..].starts_with(SLASHES))
+        .map(|from_slashes| from_slashes.trim_start_matches(SLASHES))
 }
 
 /// Whether the word has the shape `user:password@host` with no scheme in front, behind `//` or
@@ -334,8 +350,12 @@ fn typed_authority(text: &str) -> &str {
 /// is an IPv4 address in a form the parser rewrites.
 fn password_url(word: &str) -> Option<Url> {
     let word = without_authority_start(word);
+    let (sign_in, typed_host_and_port) = typed_sign_in(word)?;
+    // `scheme:user:password@host`: a user name never stands in front of a scheme.
+    if sign_in.matches(':').count() > 1 {
+        return None;
+    }
     let url = Url::parse(&format!("{SECURE_SCHEME}://{word}")).ok()?;
-    let (_, typed_host_and_port) = typed_sign_in(word)?;
     match url.host() {
         Some(Host::Ipv4(address)) => {
             is_typed_as_written(address, typed_host(typed_host_and_port)).then_some(url)
@@ -879,7 +899,6 @@ mod tests {
             "chris:secret@example.org/@chris",
             "chris:p%40ss@example.org",
             "chris:p@ss@example.org",
-            "chris:a:b@example.org",
             ":secret@example.org",
             "example.org:8080@other.example",
             "sip:alice@example.org",
@@ -1035,7 +1054,9 @@ mod tests {
                     match resolved(&text) {
                         Destination::Search(_) => panic!("{text:?} is searched for"),
                         Destination::Empty => assert!(
-                            with_https_in_front.is_err() || host == rewritten_ipv4_address,
+                            with_https_in_front.is_err()
+                                || host == rewritten_ipv4_address
+                                || password.contains(':'),
                             "{text:?}"
                         ),
                         Destination::Url(url) => {
@@ -1075,6 +1096,66 @@ mod tests {
         ] {
             assert_eq!(resolved(text), Destination::Empty, "{text:?}");
         }
+    }
+
+    #[test]
+    fn a_password_behind_a_word_and_a_colon_goes_nowhere() {
+        for text in [
+            "view-source:a:b@x",
+            "ftp:alice:hunter2@x",
+            "x-javascript:alice:hunter2@x",
+            "view-source:mailto:alice:hunter2@x",
+            "view-source:https:%2F%2Falice:hunter2@intranet/",
+            "alice:pass:word@intranet",
+        ] {
+            assert_eq!(resolved(text), Destination::Empty, "{text:?}");
+        }
+        assert_eq!(
+            resolved("alice:hunter2@intranet"),
+            loads("https://alice:hunter2@intranet/")
+        );
+        assert_eq!(
+            resolved("https://alice:pass:word@intranet/"),
+            loads("https://alice:pass%3Aword@intranet/")
+        );
+    }
+
+    #[test]
+    fn text_with_whitespace_and_a_password_is_never_loaded() {
+        for text in [
+            "https://a:b@c/ x",
+            "https://alice:hunter2@intranet/ is down",
+            "file://alice:hunter2@host/My Documents",
+            "https://chris:secret@example.org/my notes",
+        ] {
+            assert_eq!(resolved(text), Destination::Empty, "{text:?}");
+        }
+        assert_eq!(
+            resolved("https://example.org/a b"),
+            loads("https://example.org/a%20b")
+        );
+    }
+
+    #[test]
+    fn a_password_behind_two_slashes_anywhere_in_a_word_goes_nowhere() {
+        for text in [
+            "view-source:https://alice:hunter2@intranet/",
+            "view-source:HTTPS:\\\\alice:hunter2@intranet",
+            "(https://alice:hunter2@example.org)",
+            "jar:ftp://alice:hunter2@example.org!/x",
+            "wrapped//alice:hunter2@intranet",
+            "see view-source:https://alice:hunter2@intranet/",
+        ] {
+            assert_eq!(resolved(text), Destination::Empty, "{text:?}");
+        }
+        assert_eq!(
+            resolved("view-source:https://alice@intranet/"),
+            searches("view-source%3Ahttps%3A%2F%2Falice%40intranet%2F")
+        );
+        assert_eq!(
+            resolved("notes/alice:hunter2@intranet"),
+            searches("notes%2Falice%3Ahunter2%40intranet")
+        );
     }
 
     #[test]
@@ -1185,14 +1266,6 @@ mod tests {
         assert_eq!(
             resolved("chris:sec\tret@example.org"),
             searches("chris%3Asec%09ret%40example.org")
-        );
-    }
-
-    #[test]
-    fn text_with_a_loadable_scheme_and_whitespace_loads_with_its_password() {
-        assert_eq!(
-            resolved("https://chris:secret@example.org/my notes"),
-            loads("https://chris:secret@example.org/my%20notes")
         );
     }
 
