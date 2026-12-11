@@ -18,7 +18,10 @@
 //!    shape `user:password@host`, with or without a scheme and slashes in front
 //!    (`chris:secret@example.org`, `ftp://chris:secret@example.org`, `//chris:secret@example.org`).
 //!    The password is what stands between the first colon and the last at sign before the first
-//!    `/`, `\`, `?` or `#`, and is not empty; the user name may be. Text that holds a password is
+//!    `/`, `\`, `?` or `#`, and is not empty; the user name may be. A word also holds a password
+//!    when a colon stands before its last at sign with text in between (`alice:pa/ss@intranet`),
+//!    unless that colon ends a scheme the browser knows or one that two slashes follow; behind
+//!    such a scheme only what follows it is looked at. Text that holds a password is
 //!    never a search, which would hand the password to the search engine: when it is not loaded,
 //!    the result is [`Destination::Empty`] and nothing is sent anywhere
 //!    (`chris:secret@example.org is down`, `https://chris:secret@example.org:x`,
@@ -279,34 +282,50 @@ pub fn is_loadable(url: &Url) -> bool {
 }
 
 /// Whether the word has the shape `user:password@host`, with or without a scheme and slashes in
-/// front, or holds that shape behind a `//` anywhere in it, as in
-/// `view-source:https://alice:secret@example.org/`.
+/// front, or holds that shape behind a slash anywhere in it, as in
+/// `view-source:https://alice:secret@example.org/` or `view-source:https:/alice:secret@example.org`.
 fn has_password(word: &str) -> bool {
     has_password_without_scheme(word)
         || scheme_and_rest(word).is_some_and(|(_, after_scheme)| {
             // The parser skips the slashes between a scheme and the sign-in details, however many.
             starts_with_password(after_scheme.trim_start_matches(SLASHES))
         })
-        || behind_double_slashes(word).any(starts_with_password)
+        || behind_slashes(word).any(starts_with_password)
+        || has_password_with_a_slash(word)
 }
 
-/// What follows each run of two or more slashes in the word, the slashes left out.
-fn behind_double_slashes(word: &str) -> impl Iterator<Item = &str> {
+/// Whether a colon stands before the word's last `@` with text in between, as in
+/// `alice:pa/ss@intranet`: the URL parser would end the host at the slash and see no password,
+/// yet that is what was typed. Only what follows the last colon with two slashes behind it is
+/// looked at, or else what follows a scheme the browser knows, so `ftp://chris@example.org`,
+/// `view-source:https://chris@example.org` and `mailto:chris@example.org` stay searches.
+fn has_password_with_a_slash(word: &str) -> bool {
+    let after_scheme = after_last_authority_start(word)
+        .or_else(|| {
+            scheme_and_rest(word)
+                .filter(|(scheme, _)| is_known_scheme(scheme))
+                .map(|(_, rest)| rest)
+        })
+        .unwrap_or(word);
+    let Some((sign_in, _)) = after_scheme.rsplit_once('@') else {
+        return false;
+    };
+    sign_in
+        .rsplit_once(':')
+        .is_some_and(|(_, password)| !password.is_empty())
+}
+
+/// What follows each slash in the word, the slashes that follow it left out too.
+fn behind_slashes(word: &str) -> impl Iterator<Item = &str> {
     word.match_indices(SLASHES)
-        .map(|(start, _)| &word[start..])
-        .filter(|from_slash| from_slash[1..].starts_with(SLASHES))
-        .map(|from_slashes| from_slashes.trim_start_matches(SLASHES))
+        .map(|(start, _)| word[start..].trim_start_matches(SLASHES))
 }
 
 /// Whether the word has the shape `user:password@host` with no scheme in front, behind `//` or
 /// not: what stands before the first colon is a user name unless it is a scheme the browser knows.
 fn has_password_without_scheme(word: &str) -> bool {
-    let starts_with_known_scheme = scheme_and_rest(word).is_some_and(|(scheme, _)| {
-        LOADABLE_SCHEMES
-            .iter()
-            .chain(&SEARCHED_SCHEMES)
-            .any(|known| scheme.eq_ignore_ascii_case(known))
-    });
+    let starts_with_known_scheme =
+        scheme_and_rest(word).is_some_and(|(scheme, _)| is_known_scheme(scheme));
     !starts_with_known_scheme && starts_with_password(without_authority_start(word))
 }
 
@@ -322,6 +341,31 @@ fn scheme_and_rest(word: &str) -> Option<(&str, &str)> {
         .trim_start_matches(|character: char| character < ' ')
         .split_once(':')?;
     is_scheme_name(name).then_some((name, rest))
+}
+
+/// What follows the last colon that has two slashes behind it, the slashes left out.
+fn after_last_authority_start(word: &str) -> Option<&str> {
+    word.rmatch_indices(':')
+        .map(|(colon, _)| &word[colon + 1..])
+        .find(|after_colon| starts_with_two_slashes(after_colon))
+        .map(|after_colon| after_colon.trim_start_matches(SLASHES))
+}
+
+fn starts_with_two_slashes(text: &str) -> bool {
+    let mut characters = text.chars();
+    characters
+        .by_ref()
+        .take(2)
+        .filter(|character| SLASHES.contains(character))
+        .count()
+        == 2
+}
+
+fn is_known_scheme(scheme: &str) -> bool {
+    LOADABLE_SCHEMES
+        .iter()
+        .chain(&SEARCHED_SCHEMES)
+        .any(|known| scheme.eq_ignore_ascii_case(known))
 }
 
 fn is_scheme_name(name: &str) -> bool {
@@ -1137,7 +1181,7 @@ mod tests {
     }
 
     #[test]
-    fn a_password_behind_two_slashes_anywhere_in_a_word_goes_nowhere() {
+    fn a_password_behind_slashes_anywhere_in_a_word_goes_nowhere() {
         for text in [
             "view-source:https://alice:hunter2@intranet/",
             "view-source:HTTPS:\\\\alice:hunter2@intranet",
@@ -1145,6 +1189,14 @@ mod tests {
             "jar:ftp://alice:hunter2@example.org!/x",
             "wrapped//alice:hunter2@intranet",
             "see view-source:https://alice:hunter2@intranet/",
+            "view-source:https:/alice:hunter2@intranet",
+            "view-source:https:\\alice:hunter2@intranet",
+            "notes/alice:hunter2@intranet",
+            "ftp://example.org/chris:secret@home",
+            "see example.org/a:b@c",
+            "alice:pa/ss@intranet",
+            "a:/@d",
+            "alice:c/d@host",
         ] {
             assert_eq!(resolved(text), Destination::Empty, "{text:?}");
         }
@@ -1153,8 +1205,16 @@ mod tests {
             searches("view-source%3Ahttps%3A%2F%2Falice%40intranet%2F")
         );
         assert_eq!(
-            resolved("notes/alice:hunter2@intranet"),
-            searches("notes%2Falice%3Ahunter2%40intranet")
+            resolved("notes/alice@intranet"),
+            searches("notes%2Falice%40intranet")
+        );
+        assert_eq!(
+            resolved("notes/chris:@example.org"),
+            searches("notes%2Fchris%3A%40example.org")
+        );
+        assert_eq!(
+            resolved("mailto:chris@example.org"),
+            searches("mailto%3Achris%40example.org")
         );
     }
 
@@ -1182,10 +1242,6 @@ mod tests {
         assert_eq!(
             resolved("ftp://chris:@example.org"),
             searches("ftp%3A%2F%2Fchris%3A%40example.org")
-        );
-        assert_eq!(
-            resolved("ftp://example.org/chris:secret@home"),
-            searches("ftp%3A%2F%2Fexample.org%2Fchris%3Asecret%40home")
         );
     }
 
@@ -1250,10 +1306,6 @@ mod tests {
         assert_eq!(
             resolved("mail chris:@example.org"),
             searches("mail%20chris%3A%40example.org")
-        );
-        assert_eq!(
-            resolved("see example.org/a:b@c"),
-            searches("see%20example.org%2Fa%3Ab%40c")
         );
     }
 
