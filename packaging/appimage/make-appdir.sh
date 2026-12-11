@@ -12,7 +12,7 @@ appdir="${3:?usage: make-appdir.sh <webkit prefix> <browser binary> <AppDir>}"
 packaging="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 app_id=io.github.SchotjeChrisman.Browser
 system_libraries=/usr/lib/x86_64-linux-gnu
-from_the_system='^(ld-linux|linux-vdso|libc|libm|libdl|libpthread|librt|libresolv|libutil|libgcc_s|libstdc\+\+|libGL|libEGL|libGLX|libGLdispatch|libOpenGL|libGLES|libgbm|libdrm|libvulkan|libwayland-|libxkbcommon|libX|libxcb|libglib-2\.0|libgobject-2\.0|libgio-2\.0|libgmodule-2\.0|libgthread-2\.0|libfontconfig|libfreetype|libdbus-1|libsystemd|libudev|libz|libexpat|libasound|libpulse)\.so'
+from_the_system='^(ld-linux.*|linux-vdso|libc|libm|libdl|libpthread|librt|libresolv|libutil|libgcc_s|libstdc\+\+|libGL[A-Za-z]*|libEGL|libOpenGL|libGLES[A-Za-z0-9_]*|libgbm|libdrm(_[a-z0-9]+)?|libva(-[a-z]+)?|libvulkan|libwayland-[a-z]+|libxkbcommon(-x11)?|libX[A-Za-z0-9]*|libxcb(-[a-z0-9]+)*|libglib-2\.0|libgobject-2\.0|libgio-2\.0|libgmodule-2\.0|libgthread-2\.0|libfontconfig|libfreetype|libdbus-1|libsystemd|libudev|libz|libexpat|libasound|libpulse)\.so'
 # These GStreamer plugins draw into toolkit windows the browser never opens.
 toolkit_plugins='libgst(gtk|gtkwayland|qml6|qmlgl|ximagesink|xvimagesink)\.so'
 
