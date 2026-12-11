@@ -28,11 +28,19 @@ jobs:
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
       options: --privileged
+      # The image's own runtimes live in an overlay layer, and updating them there fails with
+      # "Invalid cross-device link". An empty installation on the runner's second disk gets the
+      # runtime and SDK fresh.
+      volumes:
+        - /mnt/flatpak:/var/lib/flatpak
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Show the room for the build
-        run: df -h . && free -h
+        run: df -h . /var/lib/flatpak && free -h
+
+      - name: Add Flathub
+        run: flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
 
       - uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8
         with:

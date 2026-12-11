@@ -30,6 +30,7 @@ cmake -S "$work/wpewebkit-$version" -B "$work/build" -G Ninja \
   -DENABLE_THUNDER=OFF \
   -DENABLE_WPE_QT_API=OFF \
   -DENABLE_JSC_RESTRICTED_OPTIONS_BY_DEFAULT=OFF \
+  -DCLANGD_AUTO_SETUP=OFF \
   -DENABLE_BUBBLEWRAP_SANDBOX=ON \
   -DBWRAP_EXECUTABLE=/usr/bin/bwrap \
   -DDBUS_PROXY_EXECUTABLE=/usr/bin/xdg-dbus-proxy \
