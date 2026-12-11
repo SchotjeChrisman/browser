@@ -47,7 +47,7 @@ rustPlatform.buildRustPackage {
   pname = "browser";
   inherit ((lib.importTOML ../crates/shell/Cargo.toml).package) version;
 
-  # Only what cargo reads, so that a change to the documents or scripts does not rebuild.
+  # Only what the build reads, so that a change to the documents or scripts does not rebuild.
   src = lib.fileset.toSource {
     root = ../.;
     fileset = lib.fileset.unions [
@@ -55,6 +55,7 @@ rustPlatform.buildRustPackage {
       ../Cargo.lock
       ../crates
       ../assets
+      ../packaging
     ];
   };
 
@@ -81,6 +82,11 @@ rustPlatform.buildRustPackage {
     "--package"
     "browser-core"
   ];
+
+  postInstall = ''
+    install -Dm644 packaging/io.github.SchotjeChrisman.Browser.desktop -t $out/share/applications
+    install -Dm644 packaging/io.github.SchotjeChrisman.Browser.svg -t $out/share/icons/hicolor/scalable/apps
+  '';
 
   # This runs after the fixup that drops every RUNPATH entry the binary does not link against.
   # RUNPATH instead of LD_LIBRARY_PATH because WebKit's helper processes and every program the

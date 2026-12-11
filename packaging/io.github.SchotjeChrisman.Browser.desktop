@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Browser
+Comment=Browse the web with tabs, workspaces and tab groups in a sidebar
+Exec=browser
+Icon=io.github.SchotjeChrisman.Browser
+Terminal=false
+Categories=Network;WebBrowser;
+StartupWMClass=io.github.SchotjeChrisman.Browser

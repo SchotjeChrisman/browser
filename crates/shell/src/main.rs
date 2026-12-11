@@ -34,6 +34,9 @@ use crate::app::{BrowserWindow, Start};
 use crate::profile::Profile;
 use crate::theme::Theme;
 
+/// Matches the name of the desktop file the packages install, so the desktop shows its icon.
+const APP_ID: &str = "io.github.SchotjeChrisman.Browser";
+
 /// Set to `dark` or `light` to keep that theme whatever the system asks for.
 const THEME_VARIABLE: &str = "BROWSER_THEME";
 
@@ -155,6 +158,7 @@ fn open_browser_window(start: Start, cx: &mut App) {
         window_decorations: Some(WindowDecorations::Client),
         // What is outside the window's round corners shows what is behind the window.
         window_background: WindowBackgroundAppearance::Transparent,
+        app_id: Some(APP_ID.to_owned()),
         ..Default::default()
     };
     let opening = cx.open_window(options, |window, cx| {
