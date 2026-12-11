@@ -16,6 +16,18 @@ finish-args:
   - --socket=pulseaudio
 
 modules:
+  # WebKit's build strips preprocessor blocks from its headers with it; the SDK lacks it.
+  - name: unifdef
+    buildsystem: simple
+    build-commands:
+      - make prefix=/app install
+    cleanup:
+      - "*"
+    sources:
+      - type: archive
+        url: https://dotat.at/prog/unifdef/unifdef-2.12.tar.gz
+        sha256: fba564a24db7b97ebe9329713ac970627b902e5e9e8b14e19e024eb6e278d10b
+
   - name: wpewebkit
     buildsystem: cmake-ninja
     # Without debug information the build folder stays small enough for a CI runner's disk.
