@@ -1,0 +1,41 @@
+# Builds the Flatpak bundle. WebKit is the slow part; flatpak-builder keeps every finished
+# module in its state folder, which the action keeps in the Actions cache, so WebKit is built
+# again only when the manifest changes.
+name: Flatpak
+
+on:
+  push:
+    paths:
+      - packaging/**
+      - Cargo.toml
+      - Cargo.lock
+      - crates/**
+      - assets/**
+      - .github/workflows/flatpak.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flatpak-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  flatpak:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
+      options: --privileged
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Show the room for the build
+        run: df -h . && free -h
+
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8
+        with:
+          manifest-path: packaging/flatpak/io.github.SchotjeChrisman.Browser.yml
+          bundle: browser.flatpak
+          cache-key: flatpak-${{ hashFiles('packaging/flatpak/*.yml') }}

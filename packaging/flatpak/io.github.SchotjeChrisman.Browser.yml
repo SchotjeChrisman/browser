@@ -1,0 +1,73 @@
+# The Flatpak builds WPE WebKit itself: the GNOME runtime carries WebKitGTK only. Inside a Flatpak
+# WebKit starts each web page through `flatpak-spawn --sandbox`, so its sandbox stays on without
+# bubblewrap or any permission here.
+id: io.github.SchotjeChrisman.Browser
+runtime: org.gnome.Platform
+runtime-version: "51"
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: browser
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --device=dri
+  - --socket=pulseaudio
+
+modules:
+  - name: wpewebkit
+    buildsystem: cmake-ninja
+    # Without debug information the build folder stays small enough for a CI runner's disk.
+    build-options:
+      no-debuginfo: true
+    config-opts:
+      - -DPORT=WPE
+      - -DCMAKE_BUILD_TYPE=Release
+      # The browser draws pages off screen in its own window: only the headless display.
+      - -DENABLE_WPE_PLATFORM=ON
+      - -DENABLE_WPE_PLATFORM_HEADLESS=ON
+      - -DENABLE_WPE_PLATFORM_WAYLAND=OFF
+      - -DENABLE_WPE_PLATFORM_DRM=OFF
+      - -DENABLE_WPE_LEGACY_API=OFF
+      - -DENABLE_INTROSPECTION=OFF
+      - -DENABLE_DOCUMENTATION=OFF
+      - -DENABLE_MINIBROWSER=OFF
+      - -DENABLE_WEBDRIVER=OFF
+      # Their libraries (flite, libmanette, libbacktrace) are not in the GNOME runtime.
+      - -DENABLE_SPEECH_SYNTHESIS=OFF
+      - -DENABLE_GAMEPAD=OFF
+      - -DUSE_LIBBACKTRACE=OFF
+      # Never started inside a Flatpak, but the build asks where they would be.
+      - -DBWRAP_EXECUTABLE=/usr/bin/bwrap
+      - -DDBUS_PROXY_EXECUTABLE=/usr/bin/xdg-dbus-proxy
+    cleanup:
+      - /include
+      - /lib/pkgconfig
+    sources:
+      - type: archive
+        url: https://wpewebkit.org/releases/wpewebkit-2.54.4.tar.xz
+        # As published in https://wpewebkit.org/releases/wpewebkit-2.54.4.tar.xz.sums
+        sha256: 1c26f099933666c14a87424907a67b0cb08263e8ea7c7065af644817c05051f7
+
+  - name: browser
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin
+      # Crates are downloaded during the build. Flathub would want them listed as sources instead.
+      build-args:
+        - --share=network
+      env:
+        CARGO_HOME: /run/build/browser/cargo
+    build-commands:
+      - cargo build --release --locked --package browser-shell
+      - install -Dm755 target/release/browser /app/bin/browser
+      - install -Dm644 packaging/io.github.SchotjeChrisman.Browser.desktop -t /app/share/applications
+      - install -Dm644 packaging/io.github.SchotjeChrisman.Browser.metainfo.xml -t /app/share/metainfo
+      - install -Dm644 packaging/io.github.SchotjeChrisman.Browser.svg -t /app/share/icons/hicolor/scalable/apps
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - .git
+          - target
