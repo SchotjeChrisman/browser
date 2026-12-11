@@ -1,0 +1,20 @@
+#!/bin/sh
+# Starts the browser from wherever the AppImage is mounted. WebKit's helper processes and its
+# page sandbox come from the AppImage, bubblewrap and the D-Bus proxy from the system, at the
+# paths WebKit was built with.
+set -eu
+here="$(dirname "$(readlink -f "$0")")"
+
+for program in /usr/bin/bwrap /usr/bin/xdg-dbus-proxy; do
+  if [ ! -x "$program" ]; then
+    echo "browser: $program is missing. WebKit runs every web page in a sandbox made with it;" >&2
+    echo "install bubblewrap and xdg-dbus-proxy from the system's packages." >&2
+    exit 1
+  fi
+done
+
+export WEBKIT_EXEC_PATH="$here/usr/libexec/wpe-webkit-2.0"
+export WEBKIT_INJECTED_BUNDLE_PATH="$here/usr/lib/wpe-webkit-2.0/injected-bundle"
+export GST_PLUGIN_SYSTEM_PATH_1_0="$here/usr/lib/gstreamer-1.0"
+export GST_PLUGIN_SCANNER="$here/usr/libexec/gstreamer-1.0/gst-plugin-scanner"
+exec "$here/usr/bin/browser" "$@"
