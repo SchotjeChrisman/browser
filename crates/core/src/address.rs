@@ -109,6 +109,16 @@ pub fn holds_password(text: &str) -> bool {
     text.split_whitespace().any(has_password)
 }
 
+/// The URL without its user name and password: what the browser keeps of an address, so that
+/// neither reaches the session file. A token is often put where the user name goes, so both go.
+pub fn without_sign_in(url: &Url) -> Url {
+    let mut kept = url.clone();
+    // Both setters refuse only a URL that cannot hold a sign-in part, which has none to drop.
+    let _ = kept.set_username("");
+    let _ = kept.set_password(None);
+    kept
+}
+
 /// The short form of a URL for the address bar: the host without one leading `www.`, plus the
 /// port when the URL names one. A URL without a host, such as `about:blank`, is shown whole.
 pub fn short_form(url: &Url) -> String {
@@ -463,6 +473,24 @@ mod tests {
 
     fn resolved(text: &str) -> Destination {
         resolve(text, &SearchTemplate::default())
+    }
+
+    #[test]
+    fn without_sign_in_drops_the_user_name_and_the_password_only() {
+        let kept = |url: &str| without_sign_in(&Url::parse(url).unwrap()).to_string();
+
+        assert_eq!(
+            kept("https://alice:hunter2@a.test:8443/p?q#f"),
+            "https://a.test:8443/p?q#f"
+        );
+        assert_eq!(kept("https://token@a.test/"), "https://a.test/");
+        assert_eq!(kept("https://:hunter2@a.test/"), "https://a.test/");
+        assert_eq!(
+            kept("https://a.test/@alice:hunter2"),
+            "https://a.test/@alice:hunter2"
+        );
+        assert_eq!(kept("file:///home/alice/notes"), "file:///home/alice/notes");
+        assert_eq!(kept("about:blank"), "about:blank");
     }
 
     fn loads(url: &str) -> Destination {

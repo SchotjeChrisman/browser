@@ -177,6 +177,7 @@ impl BrowserState {
             .map(|workspace| (workspace.id, visible_tab_ids(workspace)))
             .collect();
 
+        let address_with_sign_in = address_with_sign_in(&action);
         let mut effects = Vec::new();
         let is_saved_state_changed = self.change(action, &mut effects);
         for workspace in &mut self.workspaces {
@@ -187,6 +188,11 @@ impl BrowserState {
             settle_active_tab(workspace, visible_before);
         }
         self.show_active_tab(shown_before, &mut effects);
+        if let Some(address) = &address_with_sign_in {
+            effects
+                .iter_mut()
+                .for_each(|effect| load_with_sign_in(effect, address));
+        }
         // Every effect of every action passes here, so no action can get an unloadable URL
         // through, whether it was typed, restored from the session file or handed over by a page.
         effects.iter_mut().for_each(blank_unloadable_url);
@@ -196,16 +202,25 @@ impl BrowserState {
         effects
     }
 
+    /// Drops the user name and password from every tab's URL and every visited URL, so that
+    /// none survives from a session saved before the browser kept addresses without them.
+    pub fn forget_sign_in(&mut self) {
+        for tab in self.workspaces.iter_mut().flat_map(tabs_mut) {
+            tab.url = address::without_sign_in(&tab.url);
+        }
+        self.history.forget_sign_in();
+    }
+
     /// Carries out the action and returns whether the saved part of the state changed. Active
     /// tabs left pointing at a tab that is gone or hidden are settled by the caller.
     fn change(&mut self, action: Action, effects: &mut Vec<Effect>) -> bool {
         match action {
             Action::Start => false,
-            Action::OpenTab { url, group: None } => self.open_tab(url),
+            Action::OpenTab { url, group: None } => self.open_tab(address::without_sign_in(&url)),
             Action::OpenTab {
                 url,
                 group: Some(group),
-            } => self.open_tab_in_group(url, group),
+            } => self.open_tab_in_group(address::without_sign_in(&url), group),
             Action::CloseTab { tab } => self.close_tab(tab, effects),
             Action::ActivateTab { tab } => self.activate_tab(tab),
             Action::PinTab { tab } => self.set_tab_pinned(tab, true),
@@ -242,7 +257,9 @@ impl BrowserState {
                 .find(|candidate| candidate.id == workspace)
                 .is_some_and(|workspace| replace(&mut workspace.name, name)),
             Action::DeleteWorkspace { workspace } => self.delete_workspace(workspace, effects),
-            Action::SubmitAddress { url } => self.submit_address(url, effects),
+            Action::SubmitAddress { url } => {
+                self.submit_address(address::without_sign_in(&url), effects)
+            }
             Action::Navigate(navigation) => {
                 effects.extend(self.active_tab().and_then(|tab| navigate(tab, navigation)));
                 false
@@ -665,6 +682,28 @@ fn settle_active_tab(workspace: &mut Workspace, visible_before: &[TabId]) {
         .find(is_visible);
 }
 
+/// The address an action asks to load, when it names a user or a password. The state keeps such
+/// an address without them, so that they never reach the session file.
+fn address_with_sign_in(action: &Action) -> Option<Url> {
+    match action {
+        Action::OpenTab { url, .. } | Action::SubmitAddress { url }
+            if *url != address::without_sign_in(url) =>
+        {
+            Some(url.clone())
+        }
+        _ => None,
+    }
+}
+
+/// Gives the engine the sign-in part for the one load the action asked for.
+fn load_with_sign_in(effect: &mut Effect, address: &Url) {
+    if let Effect::OpenView { url, .. } | Effect::LoadUrl { url, .. } = effect
+        && *url == address::without_sign_in(address)
+    {
+        *url = address.clone();
+    }
+}
+
 /// Leaves the tab's own URL as it is: only what the engine is asked to load changes.
 fn blank_unloadable_url(effect: &mut Effect) {
     if let Effect::OpenView { url, .. } | Effect::LoadUrl { url, .. } = effect
@@ -706,6 +745,7 @@ fn change_page(tab: &mut Tab, history: &mut History, change: PageChange) -> bool
             replace(&mut tab.title, title) || is_history_changed
         }
         PageChange::Url(url) => {
+            let url = address::without_sign_in(&url);
             let is_history_changed = history.record_visit(&url);
             replace(&mut tab.url, url) || is_history_changed
         }
@@ -1380,6 +1420,62 @@ mod tests {
 
         let effects = state.apply(Action::SubmitAddress { url: page("a") });
         assert_eq!(effects, [open_view(1, page("a")), show(1), PERSIST]);
+    }
+
+    /// An address typed with a user name and a password, and what the browser keeps of it.
+    fn signed_in() -> (Url, Url) {
+        let typed = Url::parse("https://alice:hunter2@intranet.test/wiki").unwrap();
+        let kept = Url::parse("https://intranet.test/wiki").unwrap();
+        (typed, kept)
+    }
+
+    fn assert_no_sign_in_is_saved(state: &BrowserState) {
+        let saved = crate::session::encode(state);
+        assert!(!saved.contains("alice"), "{saved}");
+        assert!(!saved.contains("hunter2"), "{saved}");
+    }
+
+    #[test]
+    fn a_new_tab_loads_with_the_sign_in_part_and_keeps_the_address_without_it() {
+        let (typed, kept) = signed_in();
+        let mut state = BrowserState::default();
+
+        let effects = state.apply(Action::OpenTab {
+            url: typed.clone(),
+            group: None,
+        });
+        assert_eq!(effects, [open_view(1, typed), show(1), PERSIST]);
+        assert_eq!(state.active_tab().unwrap().url, kept);
+        assert_no_sign_in_is_saved(&state);
+    }
+
+    #[test]
+    fn a_submitted_address_loads_with_the_sign_in_part_and_is_kept_without_it() {
+        let (typed, kept) = signed_in();
+        let mut state = state_with_tabs(1);
+
+        let effects = state.apply(Action::SubmitAddress { url: typed.clone() });
+        let load = Effect::LoadUrl {
+            tab: TabId(1),
+            url: typed,
+        };
+        assert_eq!(effects, [load, PERSIST]);
+        assert_eq!(state.active_tab().unwrap().url, kept);
+        assert_no_sign_in_is_saved(&state);
+    }
+
+    #[test]
+    fn an_address_the_engine_reports_is_kept_and_visited_without_its_sign_in_part() {
+        let (reported, kept) = signed_in();
+        let mut state = state_with_tabs(1);
+
+        state.apply(Action::PageChanged {
+            tab: TabId(1),
+            change: PageChange::Url(reported),
+        });
+        assert_eq!(state.active_tab().unwrap().url, kept);
+        assert_eq!(state.history.visits()[0].url, kept);
+        assert_no_sign_in_is_saved(&state);
     }
 
     /// URLs the engine may not be asked to load, though each parses and may stand in a session.

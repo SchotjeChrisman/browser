@@ -21,3 +21,11 @@ Entry points: `crates/core/examples/address_probe.rs` and `crates/core/examples/
 
 Rules 2, 3, 9 and 12 were reworded by Chris on 2026-12-10 after the first breaker rounds showed gaps in their wording.
 Rules 1, 9 and 12 were reworded again on 2026-12-10 from three decisions Chris made after the verify rounds: a password counts only inside one word; a password before an IPv4 host in a short, hex or leading-zero form does nothing; a password behind another scheme does nothing instead of searching. The sentences are Claude's wording of those decisions.
+
+## 2026-12-11, from a verifier's finding on milestone 1: "A tab address typed with a password (alice:hunter2@intranet) loads as https and the password is written into session.json history and the tab URL."
+
+Entry point: `crates/core/examples/state_probe.rs`, run through `scripts/dev.sh`.
+
+13. Session file: no tab address or history URL in the session file has a user name or a password, whatever was typed into the address bar or command bar or reported by the web engine before. Page titles are not covered.
+14. Kept addresses: taking out the sign-in part changes nothing else of an address: scheme, host, port, path, query and fragment stay byte for byte. Text after the host that only looks like sign-in details (/@alice:hunter2, ?u=alice:hunter2@x, #a:b@c) stays.
+15. Loads: an address typed with a sign-in part is sent to the web engine with that sign-in part once, when it is typed. Nothing done later (another address, a page event) leads to a load that carries it again.

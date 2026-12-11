@@ -5,6 +5,8 @@ use std::collections::HashSet;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use crate::address;
+
 /// How many pages the history keeps. Past it, the page visited longest ago is forgotten.
 pub const MAX_VISITS: usize = 1000;
 
@@ -51,6 +53,16 @@ impl History {
         self.visits.insert(0, visit);
         self.visits.truncate(MAX_VISITS);
         true
+    }
+
+    /// Drops the user name and password from every visited URL. A page that was visited with and
+    /// without them is then listed once, where it was visited last.
+    pub fn forget_sign_in(&mut self) {
+        let mut seen_urls = HashSet::new();
+        self.visits.retain_mut(|visit| {
+            visit.url = address::without_sign_in(&visit.url);
+            seen_urls.insert(visit.url.clone())
+        });
     }
 
     /// Stores the title a visited page reported. Returns whether the history changed.

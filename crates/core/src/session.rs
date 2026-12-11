@@ -67,8 +67,10 @@ pub fn decode(json: &[u8]) -> Result<BrowserState, DecodeError> {
     if version.as_u64() != Some(VERSION) {
         return Err(DecodeError::UnknownVersion(version.to_string()));
     }
-    let state = BrowserState::deserialize(file).map_err(DecodeError::Malformed)?;
+    let mut state = BrowserState::deserialize(file).map_err(DecodeError::Malformed)?;
+    // The rules judge the file as written; only a file that keeps them is then cleaned.
     check_rules(&state).map_err(DecodeError::BrokenRule)?;
+    state.forget_sign_in();
     Ok(state)
 }
 
@@ -399,6 +401,38 @@ mod tests {
 
         assert!(encoded.starts_with("{\n  \"version\": 1,"), "{encoded}");
         assert_eq!(serde_json::from_str::<Value>(&encoded).unwrap(), expected);
+    }
+
+    #[test]
+    fn a_session_saved_with_sign_in_details_is_read_without_them() {
+        let mut file = busy_file();
+        file["workspaces"][0]["tabs"][0]["url"] = json!("https://alice:hunter2@intranet.test/a");
+        file["history"] = json!([
+            {"url": "https://intranet.test/a", "title": "Later"},
+            {"url": "https://token@intranet.test/a", "title": "Earlier"},
+            {"url": "https://bob:pw@other.test/", "title": "Other"},
+        ]);
+
+        let state = decode_value(&file).unwrap();
+
+        let saved = encode(&state);
+        for secret in ["alice", "hunter2", "token", "bob", ":pw@"] {
+            assert!(!saved.contains(secret), "{secret} in {saved}");
+        }
+        let visits: Vec<(&str, &str)> = state
+            .history
+            .visits()
+            .iter()
+            .map(|visit| (visit.url.as_str(), visit.title.as_str()))
+            .collect();
+        assert_eq!(
+            visits,
+            [
+                ("https://intranet.test/a", "Later"),
+                ("https://other.test/", "Other")
+            ]
+        );
+        assert_eq!(encode(&decode(saved.as_bytes()).unwrap()), saved);
     }
 
     #[test]
