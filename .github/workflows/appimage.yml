@@ -42,6 +42,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
             cmake ninja-build gperf ruby perl python3 unifdef pkg-config patchelf libclang-dev \
+            bubblewrap xdg-dbus-proxy \
             libglib2.0-dev libsoup-3.0-dev libharfbuzz-dev libicu-dev libjpeg-dev libepoxy-dev \
             libgcrypt20-dev libtasn1-6-dev libxkbcommon-dev libxml2-dev libpng-dev libsqlite3-dev \
             libwebp-dev zlib1g-dev libfontconfig-dev libfreetype-dev liblcms2-dev libavif-dev \

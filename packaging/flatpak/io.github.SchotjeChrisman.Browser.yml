@@ -19,14 +19,19 @@ modules:
   # WebKit's build strips preprocessor blocks from its headers with it; the SDK lacks it.
   - name: unifdef
     buildsystem: simple
+    # The release tarball's host drops connections, so the source comes from the author's git
+    # repository, which lacks the version.h the release generates.
     build-commands:
-      - make prefix=/app install
+      - printf '%s\n' '"unifdef-2.12\n"' > version.h
+      - install -d /app/bin
+      - cc -O2 -o /app/bin/unifdef unifdef.c
     cleanup:
       - "*"
     sources:
-      - type: archive
-        url: https://dotat.at/prog/unifdef/unifdef-2.12.tar.gz
-        sha256: fba564a24db7b97ebe9329713ac970627b902e5e9e8b14e19e024eb6e278d10b
+      - type: git
+        url: https://github.com/fanf2/unifdef.git
+        tag: unifdef-2.12
+        commit: 99d17074b9ba66cc9da2ce60fb29c6b1beb0370a
 
   - name: wpewebkit
     buildsystem: cmake-ninja
