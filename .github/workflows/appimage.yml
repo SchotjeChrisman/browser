@@ -4,7 +4,9 @@
 name: AppImage
 
 on:
+  # The release workflow builds main and release tags itself, through workflow_call.
   push:
+    branches-ignore: [main]
     paths:
       - packaging/**
       - Cargo.toml
@@ -13,6 +15,16 @@ on:
       - assets/**
       - .github/workflows/appimage.yml
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: Version in the AppImage's file name
+        type: string
+        default: dev
+      update-information:
+        description: Where AppImageUpdate looks for newer versions; none when empty
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -41,7 +53,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
-            cmake ninja-build gperf ruby perl python3 unifdef pkg-config patchelf libclang-dev \
+            cmake ninja-build gperf ruby perl python3 unifdef pkg-config patchelf libclang-dev zsync \
             bubblewrap xdg-dbus-proxy \
             libglib2.0-dev libsoup-3.0-dev libharfbuzz-dev libicu-dev libjpeg-dev libepoxy-dev \
             libgcrypt20-dev libtasn1-6-dev libxkbcommon-dev libxml2-dev libpng-dev libsqlite3-dev \
@@ -83,6 +95,9 @@ jobs:
         run: cargo build --release --locked --package browser-shell
 
       - name: Make the AppImage
+        env:
+          APPIMAGE: Browser-${{ inputs.version || 'dev' }}-x86_64.AppImage
+          UPDATE_INFORMATION: ${{ inputs.update-information }}
         run: |
           curl --fail --location --silent --show-error --output appimagetool "$APPIMAGETOOL_URL"
           curl --fail --location --silent --show-error --output runtime "$RUNTIME_URL"
@@ -91,10 +106,12 @@ jobs:
           chmod +x appimagetool
           packaging/appimage/make-appdir.sh "$WEBKIT_PREFIX" target/release/browser AppDir
           du -sh AppDir
-          ARCH=x86_64 ./appimagetool --appimage-extract-and-run --runtime-file runtime AppDir Browser-x86_64.AppImage
+          # With update information appimagetool also writes the .zsync file AppImageUpdate reads.
+          ARCH=x86_64 ./appimagetool --appimage-extract-and-run --runtime-file runtime \
+            ${UPDATE_INFORMATION:+--updateinformation "$UPDATE_INFORMATION"} AppDir "$APPIMAGE"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Browser-x86_64.AppImage
-          path: Browser-x86_64.AppImage
+          name: appimage
+          path: Browser-*-x86_64.AppImage*
           if-no-files-found: error

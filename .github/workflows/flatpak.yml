@@ -4,7 +4,9 @@
 name: Flatpak
 
 on:
+  # The release workflow builds main and release tags itself, through workflow_call.
   push:
+    branches-ignore: [main]
     paths:
       - packaging/**
       - Cargo.toml
@@ -13,6 +15,12 @@ on:
       - assets/**
       - .github/workflows/flatpak.yml
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: Version in the bundle's file name
+        type: string
+        default: dev
 
 permissions:
   contents: read
@@ -45,5 +53,6 @@ jobs:
       - uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8
         with:
           manifest-path: packaging/flatpak/io.github.SchotjeChrisman.Browser.yml
-          bundle: browser.flatpak
+          bundle: Browser-${{ inputs.version || 'dev' }}.flatpak
+          artifact-name: flatpak
           cache-key: flatpak-${{ hashFiles('packaging/flatpak/*.yml') }}

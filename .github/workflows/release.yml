@@ -1,0 +1,116 @@
+# Publishes the three kinds of release on the repository's Releases page:
+#   stable   a tag vX.Y.0 pushed by hand; the newest one is GitHub's "latest" release
+#   testing  a tag vX.Y.0-alpha.N or vX.Y.0-beta.N; its own pre-release, and the "testing" pre-release
+#            is replaced with it
+#   rolling  every push to main replaces the "rolling" pre-release
+# scripts/release-channel.sh refuses any other tag. Nothing is published unless the checks and every
+# package build pass on the commit.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+# One run per branch or tag at a time, so two pushes to main never replace the rolling release at
+# once. A group shared by all refs would let a push to main cancel a waiting stable release.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  channel:
+    runs-on: ubuntu-24.04
+    outputs:
+      channel: ${{ steps.channel.outputs.channel }}
+      version: ${{ steps.channel.outputs.version }}
+      update_information: ${{ steps.channel.outputs.update_information }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Decide the release
+        id: channel
+        # Named explicitly so GitHub adds pipefail: a refused tag must fail here, not reach tee.
+        shell: bash
+        run: scripts/release-channel.sh "$GITHUB_REF" "$GITHUB_SHA" "$GITHUB_REPOSITORY" | tee -a "$GITHUB_OUTPUT"
+
+  checks:
+    needs: channel
+    uses: ./.github/workflows/checks.yml
+
+  nix:
+    needs: channel
+    uses: ./.github/workflows/nix.yml
+    permissions:
+      contents: read
+      actions: write
+
+  appimage:
+    needs: channel
+    uses: ./.github/workflows/appimage.yml
+    with:
+      version: ${{ needs.channel.outputs.version }}
+      update-information: ${{ needs.channel.outputs.update_information }}
+
+  flatpak:
+    needs: channel
+    uses: ./.github/workflows/flatpak.yml
+    with:
+      version: ${{ needs.channel.outputs.version }}
+
+  publish:
+    needs: [channel, checks, nix, appimage, flatpak]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      CHANNEL: ${{ needs.channel.outputs.channel }}
+      VERSION: ${{ needs.channel.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: packages
+          merge-multiple: true
+
+      - name: Publish
+        run: |
+          # The testing and rolling releases keep one name, so AppImages and links that follow them
+          # always find the newest build; each is deleted with its tag and made again.
+          replace_moving_release() {
+            local name="$1" title="$2" notes="$3"
+            if gh release view "$name" >/dev/null 2>&1; then
+              gh release delete "$name" --yes
+            fi
+            # A tag left without its release would keep pointing at an older commit.
+            if gh api "repos/$GH_REPO/git/refs/tags/$name" >/dev/null 2>&1; then
+              gh api --method DELETE "repos/$GH_REPO/git/refs/tags/$name"
+            fi
+            gh release create "$name" packages/* --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "$title" --notes "$notes"
+          }
+
+          ls -l packages
+          case "$CHANNEL" in
+            stable)
+              gh release create "$GITHUB_REF_NAME" packages/* --verify-tag --latest \
+                --title "Browser $VERSION" --generate-notes
+              ;;
+            testing)
+              gh release create "$GITHUB_REF_NAME" packages/* --verify-tag --prerelease --latest=false \
+                --title "Browser $VERSION" --generate-notes
+              replace_moving_release testing "Testing: Browser $VERSION" \
+                "The newest alpha or beta, $GITHUB_REF_NAME. Replaced by every alpha and beta."
+              ;;
+            rolling)
+              replace_moving_release rolling "Rolling: Browser $VERSION" \
+                "Built from $GITHUB_SHA on main. Replaced by every push to main; for development only."
+              ;;
+            *)
+              echo "publish: no release channel decided" >&2
+              exit 1
+              ;;
+          esac
