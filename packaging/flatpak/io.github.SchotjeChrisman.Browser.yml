@@ -36,8 +36,11 @@ modules:
 
   - name: wpewebkit
     buildsystem: cmake-ninja
-    # Without debug information the build folder stays small enough for a CI runner's disk.
+    # The SDK compiles with -g; WebKit's debug information passes 4 GB, which 32-bit DWARF
+    # offsets cannot address, so the final link fails. These flags come after the SDK's.
     build-options:
+      cflags: -g0
+      cxxflags: -g0
       no-debuginfo: true
     config-opts:
       - -DPORT=WPE
