@@ -1,5 +1,6 @@
-# Lints and tests on macOS, on GitHub's Apple Silicon runners: the engine there is Apple's
-# WKWebView, and its scenarios run against the system's WebKit.
+# Lints, tests and the DMG on macOS, on GitHub's Apple Silicon runners: the engine there is
+# Apple's WKWebView, and its scenarios run against the system's WebKit. The built app is started
+# once on the fixture session and photographed.
 name: macOS
 
 on:
@@ -9,6 +10,11 @@ on:
   pull_request:
     branches: [main]
   workflow_call:
+    inputs:
+      version:
+        description: Version in the app and the DMG's file name
+        type: string
+        default: dev
 
 permissions:
   contents: read
@@ -36,7 +42,30 @@ jobs:
           restore-keys: cargo-registry-macos-
 
       - name: Lints
-        run: cargo clippy -p browser-core -p browser-engine --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets -- -D warnings
 
       - name: Tests
-        run: cargo test -p browser-core -p browser-engine
+        run: cargo test --workspace
+
+      - name: Build
+        run: cargo build --release -p browser-shell
+
+      - name: App and DMG
+        run: packaging/macos/make-app.sh target/release/browser "${{ inputs.version || 'dev' }}" dist
+
+      - name: Smoke run
+        run: packaging/macos/smoke.sh dist/Browser.app dist/smoke.png
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos
+          path: dist/*.dmg
+          if-no-files-found: error
+
+      # Not from the release workflow, which publishes every artifact it gets.
+      - if: github.workflow != 'Release'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-smoke
+          path: dist/smoke.png
+          if-no-files-found: warn
