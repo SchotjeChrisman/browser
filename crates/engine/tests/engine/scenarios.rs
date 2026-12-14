@@ -561,9 +561,13 @@ fn unresolvable_host(probe: &mut Probe) -> Result<(), String> {
 fn reload_after_failure(probe: &mut Probe) -> Result<(), String> {
     let url = "http://no-such-host.invalid/again";
     let view = probe.open(VIEW_SIZE, 1.0, url.to_owned());
-    probe.wait_until("the load to fail and end", |probe| {
+    // Until the failed load has finished, WPE is still putting up its error page, which would
+    // cancel a reload sent sooner.
+    probe.wait_until("the load to fail and then end", |probe| {
         let state = probe.view(view);
-        state.load_failures.len() == 1 && !state.is_loading
+        let finished_at_failure = state.loads_finished_at_failures.first();
+        finished_at_failure.is_some_and(|finished| state.loads_finished > *finished)
+            && !state.is_loading
     })?;
 
     probe.send(EngineCommand::Reload(view));
