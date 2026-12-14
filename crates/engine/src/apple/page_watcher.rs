@@ -6,14 +6,14 @@ use std::ffi::c_void;
 use std::ptr;
 use std::rc::Rc;
 
-use block2::DynBlock;
+use block2::{DynBlock, RcBlock};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol, ProtocolObject};
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message as _, define_class, msg_send};
 use objc2_foundation::{
     NSDictionary, NSError, NSKeyValueChangeKey, NSKeyValueObservingOptions,
-    NSObjectNSKeyValueObserverRegistration, NSString, NSURLErrorCancelled, NSURLErrorDomain,
-    ns_string,
+    NSObjectNSKeyValueObserverRegistration, NSOperationQueue, NSString, NSURLErrorCancelled,
+    NSURLErrorDomain, ns_string,
 };
 use objc2_web_kit::{
     WKFrameInfo, WKMediaCaptureType, WKNavigation, WKNavigationAction, WKNavigationActionPolicy,
@@ -258,16 +258,32 @@ impl PageWatcher {
                     let url = url.map(|url| url.to_string()).unwrap_or_default();
                     self.emit(EngineEvent::Url { view, url });
                 }
-                IS_LOADING => self.emit(match web_view.isLoading() {
-                    true => EngineEvent::LoadStarted(view),
-                    false => EngineEvent::LoadFinished(view),
-                }),
+                IS_LOADING if web_view.isLoading() => self.emit(EngineEvent::LoadStarted(view)),
+                IS_LOADING => self.report_load_end_soon(web_view),
                 CAN_GO_BACK | CAN_GO_FORWARD => {
                     self.report_history(web_view.canGoBack(), web_view.canGoForward())
                 }
                 _ => {}
             }
         }
+    }
+
+    /// WebKit says a load is over before it says why it failed, and the shell needs the failure
+    /// first: the end is reported one turn of the main loop later, by when the failure, which
+    /// comes from the same message of the web process, is in. A load that has started since
+    /// keeps the view loading, and nothing is reported.
+    fn report_load_end_soon(&self, web_view: &WKWebView) {
+        let (view, emit) = (self.ivars().view, self.ivars().emit.clone());
+        let web_view = web_view.retain();
+        let report = RcBlock::new(move || {
+            // SAFETY: a property read on the main queue, which is the main thread.
+            if !unsafe { web_view.isLoading() } {
+                emit(EngineEvent::LoadFinished(view));
+            }
+        });
+        // SAFETY: the main queue runs the block on the main thread, the only thread that
+        // touches what it holds.
+        unsafe { NSOperationQueue::mainQueue().addOperationWithBlock(&report) };
     }
 
     /// Both properties change for one step through history; the shell hears of each state once.
