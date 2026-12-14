@@ -60,8 +60,14 @@ jobs:
     with:
       version: ${{ needs.channel.outputs.version }}
 
+  macos:
+    needs: channel
+    uses: ./.github/workflows/macos.yml
+    with:
+      version: ${{ needs.channel.outputs.version }}
+
   publish:
-    needs: [channel, checks, nix, appimage, flatpak]
+    needs: [channel, checks, nix, appimage, flatpak, macos]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
