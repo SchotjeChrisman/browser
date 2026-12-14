@@ -39,6 +39,8 @@ pub struct ViewState {
     pub favicon: Option<Bitmap>,
     /// Address and reason of each failed load.
     pub load_failures: Vec<(String, String)>,
+    /// How many loads had finished when each failure came in.
+    pub loads_finished_at_failures: Vec<u32>,
     pub open_requests: Vec<String>,
     pub crashes: u32,
 }
@@ -256,7 +258,10 @@ impl Probe {
             } => {
                 (state.can_go_back, state.can_go_forward) = (can_go_back, can_go_forward);
             }
-            EngineEvent::LoadFailed { url, reason, .. } => state.load_failures.push((url, reason)),
+            EngineEvent::LoadFailed { url, reason, .. } => {
+                state.load_failures.push((url, reason));
+                state.loads_finished_at_failures.push(state.loads_finished);
+            }
             EngineEvent::Favicon { icon, .. } => state.favicon = Some(icon),
             EngineEvent::OpenRequested { url, .. } => state.open_requests.push(url),
             EngineEvent::Crashed(_) => state.crashes += 1,

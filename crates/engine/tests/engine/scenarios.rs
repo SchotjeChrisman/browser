@@ -86,7 +86,6 @@ pub const SCENARIOS: &[Scenario] = &[
         name: "blank_target_is_requested_and_not_opened",
         run: blank_target,
     },
-    #[cfg(target_os = "linux")]
     Scenario {
         name: "page_icon_arrives_as_pixels",
         run: page_icon,
@@ -543,9 +542,13 @@ fn unresolvable_host(probe: &mut Probe) -> Result<(), String> {
     let url = "http://no-such-host.invalid/";
     let view = probe.open(VIEW_SIZE, 1.0, url.to_owned());
 
-    probe.wait_until("the load to fail and end", |probe| {
+    // The shell counts on the failed load finishing after its failure is reported, so that the
+    // next finished load is a new try.
+    probe.wait_until("the load to fail and then end", |probe| {
         let state = probe.view(view);
-        !state.load_failures.is_empty() && !state.is_loading
+        let finished_at_failure = state.loads_finished_at_failures.first();
+        finished_at_failure.is_some_and(|finished| state.loads_finished > *finished)
+            && !state.is_loading
     })?;
 
     let (failed_url, reason) = &probe.view(view).load_failures[0];
