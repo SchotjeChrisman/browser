@@ -7,6 +7,7 @@ runtime-version: "51"
 sdk: org.gnome.Sdk
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable
+  - org.freedesktop.Sdk.Extension.llvm22
 command: browser
 finish-args:
   - --share=ipc
@@ -80,6 +81,8 @@ modules:
         - --share=network
       env:
         CARGO_HOME: /run/build/browser/cargo
+        # xkbcommon-sys generates its bindings with bindgen, which loads libclang; the SDK has none.
+        LIBCLANG_PATH: /usr/lib/sdk/llvm22/lib
     build-commands:
       - cargo build --release --locked --package browser-shell
       - install -Dm755 target/release/browser /app/bin/browser
