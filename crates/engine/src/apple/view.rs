@@ -10,10 +10,15 @@ use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
 };
 use objc2_foundation::{NSRect, NSString, NSURL, NSURLRequest};
-use objc2_web_kit::{WKWebView, WKWebViewConfiguration, WKWebsiteDataStore};
+use objc2_web_kit::{
+    WKUserScript, WKUserScriptInjectionTime, WKWebView, WKWebViewConfiguration, WKWebsiteDataStore,
+};
 
 use super::page_watcher::{EventSink, PageWatcher};
 use crate::{EngineEvent, ViewId};
+
+/// Makes pages' location requests fail as denied; the file says why.
+const DENY_LOCATION_SCRIPT: &str = include_str!("deny_location.js");
 
 /// What a load of an address `NSURL` cannot read reports, in place of WebKit's own words.
 const UNREADABLE_ADDRESS: &str = "The address cannot be read";
@@ -32,10 +37,20 @@ impl View {
         emit: EventSink,
         mtm: MainThreadMarker,
     ) -> View {
-        // SAFETY: a new configuration, given the profile's store before any view uses it.
+        // SAFETY: a new configuration, given the profile's store and the script before any view
+        // uses it.
         let web_view = unsafe {
             let configuration = WKWebViewConfiguration::new(mtm);
             configuration.setWebsiteDataStore(data_store);
+            let deny_location = WKUserScript::initWithSource_injectionTime_forMainFrameOnly(
+                WKUserScript::alloc(mtm),
+                &NSString::from_str(DENY_LOCATION_SCRIPT),
+                WKUserScriptInjectionTime::AtDocumentStart,
+                false,
+            );
+            configuration
+                .userContentController()
+                .addUserScript(&deny_location);
             WKWebView::initWithFrame_configuration(
                 WKWebView::alloc(mtm),
                 NSRect::ZERO,
