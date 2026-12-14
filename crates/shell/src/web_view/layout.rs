@@ -112,7 +112,7 @@ mod tests {
 
     #[test]
     fn a_window_too_small_for_a_card_has_an_empty_one() {
-        let card = card_bounds(size(px(200.), px(20.)), true);
+        let card = card_bounds(size(px(200.), px(10.)), true);
 
         assert_eq!(card.size, size(px(0.), px(0.)));
     }
