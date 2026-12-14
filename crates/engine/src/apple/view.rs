@@ -2,6 +2,7 @@
 
 use std::ffi::c_void;
 use std::ptr::NonNull;
+use std::rc::Rc;
 
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
@@ -14,6 +15,7 @@ use objc2_web_kit::{
     WKUserScript, WKUserScriptInjectionTime, WKWebView, WKWebViewConfiguration, WKWebsiteDataStore,
 };
 
+use super::page_icon::IconFetcher;
 use super::page_watcher::{EventSink, PageWatcher};
 use crate::{EngineEvent, ViewId};
 
@@ -34,6 +36,7 @@ impl View {
     pub(super) fn open(
         id: ViewId,
         data_store: &WKWebsiteDataStore,
+        icons: Rc<IconFetcher>,
         emit: EventSink,
         mtm: MainThreadMarker,
     ) -> View {
@@ -57,7 +60,7 @@ impl View {
                 &configuration,
             )
         };
-        let watcher = PageWatcher::watch(id, &web_view, emit.clone(), mtm);
+        let watcher = PageWatcher::watch(id, &web_view, icons, emit.clone(), mtm);
         View {
             id,
             web_view,

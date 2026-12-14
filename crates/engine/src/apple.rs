@@ -6,6 +6,7 @@
 //! the commands for them do nothing here and no frame is ever ready.
 
 mod data_store;
+mod page_icon;
 mod page_watcher;
 mod view;
 
@@ -20,6 +21,7 @@ use objc2::rc::Retained;
 use objc2_web_kit::WKWebsiteDataStore;
 
 use crate::{Bitmap, EngineCommand, EngineConfig, EngineEvent, ViewId};
+use page_icon::IconFetcher;
 use page_watcher::EventSink;
 use view::View;
 
@@ -28,6 +30,7 @@ pub struct Engine {
     emit: EventSink,
     /// Made with the first view: the engine is started before the application exists.
     data_store: OnceCell<Retained<WKWebsiteDataStore>>,
+    icons: OnceCell<Rc<IconFetcher>>,
     views: RefCell<HashMap<ViewId, View>>,
     is_dark: Cell<bool>,
     mtm: MainThreadMarker,
@@ -43,6 +46,7 @@ impl Engine {
             config,
             emit: Rc::new(on_event),
             data_store: OnceCell::new(),
+            icons: OnceCell::new(),
             views: RefCell::new(HashMap::new()),
             is_dark: Cell::new(false),
             mtm,
@@ -89,7 +93,8 @@ impl Engine {
         let data_store = self
             .data_store
             .get_or_init(|| data_store::for_profile(&self.config.data_directory, self.mtm));
-        let view = View::open(id, data_store, self.emit.clone(), self.mtm);
+        let icons = self.icons.get_or_init(|| IconFetcher::new(self.mtm));
+        let view = View::open(id, data_store, icons.clone(), self.emit.clone(), self.mtm);
         view.set_dark_mode(self.is_dark.get());
         self.views.borrow_mut().insert(id, view);
         // Loaded once the view is in the map: WebKit reports the start of the load at once.

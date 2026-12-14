@@ -21,6 +21,7 @@ use objc2_web_kit::{
     WKWebViewConfiguration, WKWindowFeatures,
 };
 
+use super::page_icon::IconFetcher;
 use crate::{EngineEvent, ViewId};
 
 pub(super) type EventSink = Rc<dyn Fn(EngineEvent)>;
@@ -45,6 +46,7 @@ const ALLOWED_SCHEMES: [&str; 5] = ["http", "https", "about", "blob", "data"];
 pub(super) struct WatcherState {
     view: ViewId,
     emit: EventSink,
+    icons: Rc<IconFetcher>,
     last_history: Cell<Option<(bool, bool)>>,
     /// The address of the newest load, while it has failed and nothing has been committed since.
     failed_address: RefCell<Option<String>>,
@@ -82,6 +84,12 @@ define_class!(
                 true => WKNavigationActionPolicy::Allow,
                 false => WKNavigationActionPolicy::Cancel,
             },));
+        }
+
+        #[unsafe(method(webView:didFinishNavigation:))]
+        fn did_finish_navigation(&self, web_view: &WKWebView, _navigation: Option<&WKNavigation>) {
+            let state = self.ivars();
+            state.icons.fetch(state.view, web_view, state.emit.clone());
         }
 
         #[unsafe(method(webView:didCommitNavigation:))]
@@ -175,12 +183,14 @@ impl PageWatcher {
     pub(super) fn watch(
         view: ViewId,
         web_view: &WKWebView,
+        icons: Rc<IconFetcher>,
         emit: EventSink,
         mtm: MainThreadMarker,
     ) -> Retained<Self> {
         let state = WatcherState {
             view,
             emit,
+            icons,
             last_history: Cell::new(None),
             failed_address: RefCell::new(None),
         };
