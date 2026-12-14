@@ -138,9 +138,9 @@ impl Probe {
         let deadline = Instant::now() + TIMEOUT;
         while !is_reached(self) {
             let time_left = deadline.saturating_duration_since(Instant::now());
-            match self.events.recv_timeout(time_left) {
-                Ok(event) => self.record(event),
-                Err(_) => return Err(format!("timed out waiting for {what}; {}", self.summary())),
+            match next_event(&self.events, time_left) {
+                Some(event) => self.record(event),
+                None => return Err(format!("timed out waiting for {what}; {}", self.summary())),
             }
         }
         Ok(())
@@ -155,10 +155,10 @@ impl Probe {
     /// Takes in events for a fixed time, for checking that something does not happen.
     pub fn watch_for(&mut self, duration: Duration) {
         let deadline = Instant::now() + duration;
-        while let Ok(event) = self
-            .events
-            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-        {
+        while let Some(event) = next_event(
+            &self.events,
+            deadline.saturating_duration_since(Instant::now()),
+        ) {
             self.record(event);
         }
     }
@@ -285,5 +285,36 @@ impl Probe {
             .map(describe)
             .collect::<Vec<_>>()
             .join("; ")
+    }
+}
+
+/// The next event within `time_left`. The engine thread sends them on Linux.
+#[cfg(target_os = "linux")]
+pub fn next_event(events: &Receiver<EngineEvent>, time_left: Duration) -> Option<EngineEvent> {
+    events.recv_timeout(time_left).ok()
+}
+
+/// The next event within `time_left`. On macOS WebKit reports from the main run loop, which is
+/// this thread's, so the loop is turned while waiting.
+#[cfg(target_os = "macos")]
+pub fn next_event(events: &Receiver<EngineEvent>, time_left: Duration) -> Option<EngineEvent> {
+    use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSRunLoop};
+
+    const TURN: f64 = 0.01;
+    let deadline = Instant::now() + time_left;
+    loop {
+        if let Ok(event) = events.try_recv() {
+            return Some(event);
+        }
+        if Instant::now() >= deadline {
+            return None;
+        }
+        // SAFETY: the default mode of the current thread's run loop, from the main thread.
+        unsafe {
+            NSRunLoop::currentRunLoop().runMode_beforeDate(
+                NSDefaultRunLoopMode,
+                &NSDate::dateWithTimeIntervalSinceNow(TURN),
+            );
+        }
     }
 }

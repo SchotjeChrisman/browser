@@ -1,5 +1,6 @@
 //! An HTTPS server whose certificate no browser may accept: self-signed, made on the spot.
-//! Runs the openssl command of the dev container.
+//! Runs the openssl command on the path; `-nodes` is the spelling both OpenSSL and macOS's
+//! LibreSSL take.
 
 use std::net::{TcpListener, TcpStream};
 use std::path::Path;
@@ -18,7 +19,7 @@ impl UntrustedTlsServer {
         let (key, certificate) = (directory.join("key.pem"), directory.join("certificate.pem"));
         let made = Command::new("openssl")
             .args([
-                "req", "-x509", "-newkey", "rsa:2048", "-noenc", "-days", "1",
+                "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
             ])
             .args(["-subj", "/CN=untrusted.invalid", "-keyout"])
             .arg(&key)

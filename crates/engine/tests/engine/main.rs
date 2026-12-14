@@ -5,6 +5,10 @@
 //! Run: scripts/dev.sh cargo test -p browser-engine --test engine
 //! One scenario: append `-- <part of its name>`.
 
+// Most scenarios need frames or input, which the macOS engine leaves to the window, or Linux's
+// /proc; what only they use is unused there.
+#![cfg_attr(target_os = "macos", allow(dead_code))]
+
 mod fixture_server;
 mod probe;
 mod processes;
@@ -26,6 +30,8 @@ fn main() -> ExitCode {
     let _ = std::fs::remove_dir_all(&work_directory);
     std::fs::create_dir_all(work_directory.join("scratch")).expect("the work folder can be made");
 
+    #[cfg(target_os = "macos")]
+    start_application();
     let mut probe = Probe::start(&fixtures, &work_directory);
     let mut failure_count = 0;
     for scenario in SCENARIOS
@@ -50,4 +56,12 @@ fn main() -> ExitCode {
     } else {
         ExitCode::FAILURE
     }
+}
+
+/// WebKit's views on macOS expect an application, as the browser has one.
+#[cfg(target_os = "macos")]
+fn start_application() {
+    let mtm =
+        objc2::MainThreadMarker::new().expect("a test without harness runs on the main thread");
+    objc2_app_kit::NSApplication::sharedApplication(mtm);
 }

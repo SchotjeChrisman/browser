@@ -1,11 +1,14 @@
 //! The web engine behind plain data: commands in, events out, pixels on request.
 //!
-//! On Linux the engine is WPE WebKit drawing off-screen. Nothing of WebKit or GLib shows in the
+//! On Linux the engine is WPE WebKit drawing off-screen; on macOS it is Apple's WKWebView, as
+//! views the shell's window shows itself. Nothing of WebKit or GLib shows in the
 //! public types, so that another engine can offer the same commands and events later.
 //!
 //! One process can start one [`Engine`]: WebKit binds its main run loop to the first thread
 //! that uses it.
 
+#[cfg(target_os = "macos")]
+mod apple;
 mod command;
 mod event;
 #[cfg(target_os = "linux")]
@@ -13,6 +16,8 @@ mod wpe;
 
 use std::path::PathBuf;
 
+#[cfg(target_os = "macos")]
+pub use apple::Engine;
 pub use command::{EngineCommand, InputEvent, Modifiers, PointerButton, ViewId, ViewSize};
 pub use event::{Bitmap, EngineEvent};
 #[cfg(target_os = "linux")]

@@ -1,0 +1,42 @@
+# Lints and tests on macOS, on GitHub's Apple Silicon runners: the engine there is Apple's
+# WKWebView, and its scenarios run against the system's WebKit.
+name: macOS
+
+on:
+  # The release workflow builds main and release tags itself, through workflow_call.
+  push:
+    branches-ignore: [main]
+  pull_request:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      # gpui needs Rust 1.100 (std's DropGuard), as on Linux.
+      RUST_VERSION: 1.100.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Rust
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy
+          rustup default "$RUST_VERSION"
+
+      - name: Keep downloaded crates
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/registry
+          key: cargo-registry-macos-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-registry-macos-
+
+      - name: Lints
+        run: cargo clippy -p browser-core -p browser-engine --all-targets -- -D warnings
+
+      - name: Tests
+        run: cargo test -p browser-core -p browser-engine

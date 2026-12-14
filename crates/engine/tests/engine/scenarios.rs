@@ -14,28 +14,36 @@ pub struct Scenario {
     pub run: fn(&mut Probe) -> Result<(), String>,
 }
 
-/// In running order. The last one drops the engine, so nothing can follow it.
+/// In running order. The last one drops the engine, so nothing can follow it. Scenarios that
+/// need frames or input are Linux only: the macOS engine leaves both to the window that shows
+/// its views. So are those that read Linux's /proc.
 pub const SCENARIOS: &[Scenario] = &[
+    #[cfg(target_os = "linux")]
     Scenario {
         name: "frame_has_the_view_size_and_the_page_pixels",
         run: frame,
     },
+    #[cfg(target_os = "linux")]
     Scenario {
         name: "click_changes_the_title",
         run: click,
     },
+    #[cfg(target_os = "linux")]
     Scenario {
         name: "typed_keys_change_the_title",
         run: typed_keys,
     },
+    #[cfg(target_os = "linux")]
     Scenario {
         name: "editing_keys_and_shortcuts_reach_the_page",
         run: editing_keys,
     },
+    #[cfg(target_os = "linux")]
     Scenario {
         name: "scroll_changes_the_title",
         run: scroll,
     },
+    #[cfg(target_os = "linux")]
     Scenario {
         name: "buttons_and_modifiers_reach_the_page",
         run: buttons_and_modifiers,
@@ -44,14 +52,17 @@ pub const SCENARIOS: &[Scenario] = &[
         name: "back_and_forward_after_a_second_load",
         run: back_and_forward,
     },
+    #[cfg(target_os = "linux")]
     Scenario {
         name: "resize_while_loading_gives_frames_of_the_new_size",
         run: resize_while_loading,
     },
+    #[cfg(target_os = "linux")]
     Scenario {
         name: "view_without_area_survives",
         run: view_without_area,
     },
+    #[cfg(target_os = "linux")]
     Scenario {
         name: "scale_two_doubles_the_frame",
         run: scale,
@@ -60,18 +71,22 @@ pub const SCENARIOS: &[Scenario] = &[
         name: "dark_mode_reaches_prefers_color_scheme",
         run: dark_mode,
     },
+    #[cfg(target_os = "linux")]
     Scenario {
         name: "two_views_keep_their_own_state_and_share_a_cookie",
         run: two_views,
     },
+    #[cfg(target_os = "linux")]
     Scenario {
         name: "hidden_view_draws_no_frames",
         run: hidden_view,
     },
+    #[cfg(target_os = "linux")]
     Scenario {
         name: "blank_target_is_requested_and_not_opened",
         run: blank_target,
     },
+    #[cfg(target_os = "linux")]
     Scenario {
         name: "page_icon_arrives_as_pixels",
         run: page_icon,
@@ -89,9 +104,20 @@ pub const SCENARIOS: &[Scenario] = &[
         run: unresolvable_host,
     },
     Scenario {
+        name: "reload_after_a_failed_load_tries_the_address_again",
+        run: reload_after_failure,
+    },
+    #[cfg(target_os = "macos")]
+    Scenario {
+        name: "profiles_keep_their_own_cookies",
+        run: profiles_keep_their_own_cookies,
+    },
+    #[cfg(target_os = "linux")]
+    Scenario {
         name: "killed_web_process_is_reported_and_reload_recovers",
         run: killed_web_process,
     },
+    #[cfg(target_os = "linux")]
     Scenario {
         name: "dropped_engine_leaves_no_process_and_keeps_its_cookies",
         run: dropped_engine,
@@ -136,14 +162,17 @@ fn ensure(is_met: bool, failure: impl FnOnce() -> String) -> Result<(), String> 
     if is_met { Ok(()) } else { Err(failure()) }
 }
 
-/// Opens page.html and waits until it has loaded and drawn.
+/// Whether the engine hands out frames; on macOS the window draws the views itself.
+const ENGINE_DRAWS_FRAMES: bool = cfg!(target_os = "linux");
+
+/// Opens page.html and waits until it has loaded and, where the engine draws, drawn.
 fn open_page(probe: &mut Probe) -> Result<ViewId, String> {
     let view = probe.open(VIEW_SIZE, 1.0, probe.server.url("page.html"));
     probe.wait_until("page.html loaded and drawn", |probe| {
         let state = probe.view(view);
         state.title == "loaded"
             && !state.is_loading
-            && state.pixel(RED_BLOCK.0, RED_BLOCK.1) == Some(RED)
+            && (!ENGINE_DRAWS_FRAMES || state.pixel(RED_BLOCK.0, RED_BLOCK.1) == Some(RED))
     })?;
     Ok(view)
 }
@@ -523,6 +552,65 @@ fn unresolvable_host(probe: &mut Probe) -> Result<(), String> {
     println!("     reason given: {reason:?}");
     ensure(failed_url == url, || {
         format!("the failed address is {failed_url:?}")
+    })
+}
+
+fn reload_after_failure(probe: &mut Probe) -> Result<(), String> {
+    let url = "http://no-such-host.invalid/again";
+    let view = probe.open(VIEW_SIZE, 1.0, url.to_owned());
+    probe.wait_until("the load to fail and end", |probe| {
+        let state = probe.view(view);
+        state.load_failures.len() == 1 && !state.is_loading
+    })?;
+
+    probe.send(EngineCommand::Reload(view));
+    probe.wait_until("the reload to fail at the same address", |probe| {
+        let state = probe.view(view);
+        state.load_failures.len() == 2 && !state.is_loading
+    })?;
+    let (failed_url, _) = &probe.view(view).load_failures[1];
+    ensure(failed_url == url, || {
+        format!("the reload went to {failed_url:?}")
+    })
+}
+
+/// A test profile must never see the user's site data: an engine with other folders starts
+/// without the first one's cookie.
+#[cfg(target_os = "macos")]
+fn profiles_keep_their_own_cookies(probe: &mut Probe) -> Result<(), String> {
+    use browser_engine::{Engine, EngineConfig, EngineEvent};
+
+    let view = probe.open(VIEW_SIZE, 1.0, probe.server.url("cookie.html?set"));
+    probe.wait_for_title(view, "cookie:shared=yes")?;
+
+    let (sender, events) = std::sync::mpsc::channel();
+    let other_profile = probe.scratch_directory.join("other-profile");
+    let config = EngineConfig {
+        data_directory: other_profile.join("data"),
+        cache_directory: other_profile.join("cache"),
+    };
+    let other_engine = Engine::start(config, move |event| {
+        // Nobody listens once the scenario is over.
+        let _ = sender.send(event);
+    });
+    other_engine.send(EngineCommand::Open {
+        view,
+        size: VIEW_SIZE,
+        scale: 1.0,
+        url: probe.server.url("cookie.html"),
+    });
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let title = loop {
+        let time_left = deadline.saturating_duration_since(Instant::now());
+        match crate::probe::next_event(&events, time_left) {
+            Some(EngineEvent::Title { title, .. }) if title.starts_with("cookie:") => break title,
+            Some(_) => {}
+            None => return Err("the other profile's page never set its title".into()),
+        }
+    };
+    other_engine.send(EngineCommand::Close(view));
+    ensure(title == "cookie:", || {
+        format!("the other profile sees {title:?}")
     })
 }
 
