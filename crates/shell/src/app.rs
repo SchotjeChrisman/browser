@@ -119,7 +119,7 @@ impl BrowserWindow {
                 self.web_views.open(tab, &url);
                 #[cfg(target_os = "macos")]
                 {
-                    let background = theme::active(window, cx).surface;
+                    let background = theme::active(window, cx).background;
                     self.web_views
                         .attach_native_view(tab, background, window, cx);
                 }
@@ -175,7 +175,7 @@ impl BrowserWindow {
         let theme = theme::active(window, cx);
         self.web_views.set_dark_mode(theme.is_dark);
         #[cfg(target_os = "macos")]
-        self.web_views.set_native_background(theme.surface, cx);
+        self.web_views.set_native_background(theme.background, cx);
         // gpui redraws nothing by itself when the system switches between dark and light.
         cx.notify();
     }

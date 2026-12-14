@@ -108,8 +108,9 @@ impl WebViews {
         self.pages.insert(tab, page);
     }
 
-    /// Puts the tab's view in the window, to be shown where its card is. `background` is what
-    /// shows where the view lags behind its card while the window resizes.
+    /// Puts the tab's view in the window, to be shown where its card is. `background` is the
+    /// window's colour: gpui opens a square hole for the view, and it shows in the hole's
+    /// corners outside the card's round ones, and where the view lags behind a resize.
     #[cfg(target_os = "macos")]
     pub fn attach_native_view(
         &mut self,
