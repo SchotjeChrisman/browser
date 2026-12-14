@@ -1,14 +1,14 @@
 //! One web view: the shell's commands go in, WebKit's signals come out as events.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use glib::object::ObjectExt;
 use glib::value::ToValue;
 use wpe_platform::{BufferExt, ToplevelExt, ViewExt};
 use wpe_webkit::{
-    Image, ImageList, NavigationAction, NetworkError, PermissionRequestExt, PolicyError, WebView,
-    WebViewExt,
+    Image, ImageList, LoadEvent, NavigationAction, NetworkError, PermissionRequestExt, PolicyError,
+    WebView, WebViewExt,
 };
 
 use super::frames::LatestFrames;
@@ -25,6 +25,8 @@ pub(crate) struct View {
     web_view: WebView,
     wpe_view: wpe_platform::View,
     input: InputTranslator,
+    /// The address of the newest load, while it has failed and no other load has committed.
+    failed_address: Rc<RefCell<Option<String>>>,
 }
 
 impl View {
@@ -49,6 +51,7 @@ impl View {
             web_view,
             wpe_view,
             input: InputTranslator::new(),
+            failed_address: Rc::default(),
         };
         view.resize(size);
         view.set_scale(scale);
@@ -57,7 +60,12 @@ impl View {
         report_page_state(id, &view.web_view, emit.clone());
         report_history(id, &view.web_view, emit.clone());
         report_favicon(id, &view.web_view, emit.clone());
-        report_failures(id, &view.web_view, emit.clone());
+        report_failures(
+            id,
+            &view.web_view,
+            view.failed_address.clone(),
+            emit.clone(),
+        );
         report_window_requests(id, &view.web_view, emit);
         deny_permissions(&view.web_view);
 
@@ -77,8 +85,14 @@ impl View {
         self.web_view.go_forward();
     }
 
+    /// After a failed load WebKit would reload its own error page; the address that failed is
+    /// what the user means to try again.
     pub(crate) fn reload(&self) {
-        self.web_view.reload();
+        let failed_address = self.failed_address.borrow().clone();
+        match failed_address {
+            Some(address) => self.load(&address),
+            None => self.web_view.reload(),
+        }
     }
 
     pub(crate) fn resize(&self, size: ViewSize) {
@@ -231,10 +245,17 @@ fn bitmap(image: &Image) -> Option<Bitmap> {
     })
 }
 
-fn report_failures(id: ViewId, web_view: &WebView, emit: EventSink) {
+fn report_failures(
+    id: ViewId,
+    web_view: &WebView,
+    failed_address: Rc<RefCell<Option<String>>>,
+    emit: EventSink,
+) {
     let failure_sink = emit.clone();
+    let failed = failed_address.clone();
     web_view.connect_load_failed(move |_, _, url, error| {
         if !was_interrupted(error) {
+            failed.replace(Some(url.to_owned()));
             let (url, reason) = (url.to_owned(), error.message().to_owned());
             failure_sink(EngineEvent::LoadFailed {
                 view: id,
@@ -244,6 +265,16 @@ fn report_failures(id: ViewId, web_view: &WebView, emit: EventSink) {
         }
         // False lets WebKit go on and show its own error page in the view.
         false
+    });
+    // A page of another address ends the failure. WebKit's error page, and a later load of the
+    // same address, keep it, which makes Reload a load of that address: the same thing.
+    web_view.connect_load_changed(move |web_view, event| {
+        let is_the_failed_address = web_view
+            .uri()
+            .is_some_and(|uri| failed_address.borrow().as_deref() == Some(uri.as_str()));
+        if event == LoadEvent::Committed && !is_the_failed_address {
+            failed_address.take();
+        }
     });
     web_view.connect_web_process_terminated(move |_, _| emit(EngineEvent::Crashed(id)));
 }
