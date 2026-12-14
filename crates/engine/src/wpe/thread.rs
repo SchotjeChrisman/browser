@@ -6,26 +6,16 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use crate::frames::LatestFrames;
-use crate::session::Session;
-use crate::view::{EventSink, View};
-use crate::{Bitmap, EngineCommand, EngineEvent, ViewId, ViewSize};
-
-/// Where the engine keeps what outlives a run. All views share one network session, which
-/// keeps cookies and site data under `data_directory` and its caches (HTTP cache, page icons)
-/// under `cache_directory`.
-#[derive(Debug, Clone)]
-pub struct EngineConfig {
-    pub data_directory: PathBuf,
-    pub cache_directory: PathBuf,
-}
+use super::frames::LatestFrames;
+use super::session::Session;
+use super::view::{EventSink, View};
+use crate::{Bitmap, EngineCommand, EngineConfig, EngineEvent, ViewId, ViewSize};
 
 pub struct Engine {
     context: glib::MainContext,

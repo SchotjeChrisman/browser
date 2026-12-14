@@ -11,9 +11,9 @@ use wpe_webkit::{
     WebViewExt,
 };
 
-use crate::frames::LatestFrames;
-use crate::input::InputTranslator;
-use crate::session::Session;
+use super::frames::LatestFrames;
+use super::input::InputTranslator;
+use super::session::Session;
 use crate::{Bitmap, EngineEvent, InputEvent, ViewId, ViewSize};
 
 pub(crate) type EventSink = Rc<dyn Fn(EngineEvent)>;

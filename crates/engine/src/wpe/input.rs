@@ -5,7 +5,7 @@ use std::time::Instant;
 
 use wpe_platform::{DisplayExt, EventType, InputSource, ViewExt};
 
-use crate::ffi::keycode_for_keysym;
+use super::ffi::keycode_for_keysym;
 use crate::{InputEvent, Modifiers, PointerButton};
 
 /// WebKit takes a key without a hardware key as text only: the page gets the character but no

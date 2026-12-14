@@ -6,8 +6,8 @@ use std::path::Path;
 use wpe_platform::{DisplayExt, SettingsSource};
 use wpe_webkit::{CookiePersistentStorage, NetworkSession, TLSErrorsPolicy, WebContext};
 
+use super::ffi::headless_display;
 use crate::EngineConfig;
-use crate::ffi::headless_display;
 
 const DARK_MODE_SETTING: &str = "/wpe-platform/dark-mode";
 const COOKIE_FILE: &str = "cookies.sqlite";

@@ -3,7 +3,7 @@ name = "browser-engine"
 version = "0.1.0"
 edition = "2024"
 
-[dependencies]
+[target.'cfg(target_os = "linux")'.dependencies]
 glib = "0.22"
 wpe-platform = "2.54.3"
 wpe-webkit = "2.54.3"
