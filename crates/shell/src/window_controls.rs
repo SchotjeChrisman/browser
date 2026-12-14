@@ -2,24 +2,44 @@
 //! above the page with minimise, maximise and close, which also moves the window, and the edges
 //! that resize it. While the sidebar is hidden the strip runs over its place and holds the
 //! button that brings it back. Sizes are the generator's `linux_controls`.
+//!
+//! On macOS the system draws the frame and the traffic lights, which sit in the sidebar's
+//! toolbar as the generator's `window_controls_macos` puts them. A strip is only drawn while the
+//! sidebar is hidden, to hold the traffic lights and the toggle.
 
 use gpui::{
-    App, Bounds, ClickEvent, CursorStyle, Decorations, Div, MouseButton, MouseDownEvent, Pixels,
-    ResizeEdge, Size, Stateful, Tiling, Window, div, point, prelude::*, px, size,
+    App, Bounds, CursorStyle, Decorations, Div, MouseButton, MouseDownEvent, Pixels, ResizeEdge,
+    Size, Tiling, Window, div, point, prelude::*, px, size,
 };
+#[cfg(not(target_os = "macos"))]
+use gpui::{ClickEvent, Stateful};
 
+#[cfg(not(target_os = "macos"))]
 use crate::assets::Icon;
 use crate::sidebar_toggle::sidebar_toggle;
 use crate::theme::{self, Theme};
 
+#[cfg(not(target_os = "macos"))]
 const BUTTON_SIZE: Pixels = px(22.);
 const BUTTON_GAP: Pixels = px(8.);
+#[cfg(not(target_os = "macos"))]
 const STRIP_PADDING_RIGHT: Pixels = px(12.);
 /// As far from the window's left edge as the sidebar's toolbar has the toggle.
 const TOGGLE_LEFT: Pixels = px(16.);
+#[cfg(not(target_os = "macos"))]
 const ICON_SIZE: Pixels = px(12.);
+#[cfg(not(target_os = "macos"))]
 const ICON_OPACITY: f32 = 0.8;
 const CLICKS_TO_MAXIMISE: usize = 2;
+
+/// Where the system puts the close button's frame, from the window's top left corner: its 12
+/// point circle then sits where the design draws it, at the sidebar's padding (12) plus the
+/// toolbar's (4) from the left, centred in the 28 point toolbar 12 points from the top.
+#[cfg(target_os = "macos")]
+pub const TRAFFIC_LIGHT_POSITION: gpui::Point<Pixels> = point(px(15.), px(18.));
+/// The width the three traffic lights take: three 12 point circles, 8 points apart.
+#[cfg(target_os = "macos")]
+pub const TRAFFIC_LIGHTS_WIDTH: Pixels = px(52.);
 
 /// How far into the window an edge takes hold of the pointer. The design draws no frame, so the
 /// zone lies over the window's own margins.
@@ -38,11 +58,13 @@ const EDGES: [ResizeEdge; 8] = [
     ResizeEdge::BottomLeft,
 ];
 
+#[cfg(not(target_os = "macos"))]
 type ButtonAction = fn(&ClickEvent, &mut Window, &mut App);
 
 /// The strip above the page: pressing it moves the window, pressing it twice maximises or
 /// restores, and its three buttons do what their icons say.
-pub fn strip(theme: &Theme, is_sidebar_shown: bool) -> Div {
+#[cfg(not(target_os = "macos"))]
+pub fn strip(theme: &Theme, is_sidebar_shown: bool) -> Option<Div> {
     // The design has one icon for maximise and restore alike.
     let buttons: [(&str, Icon, ButtonAction); 3] = [
         ("minimise", Icon::Minus, |_, window, _| {
@@ -57,7 +79,7 @@ pub fn strip(theme: &Theme, is_sidebar_shown: bool) -> Div {
         .absolute()
         .top_0()
         .right_0()
-        .h(theme::LINUX_STRIP_HEIGHT)
+        .h(theme::STRIP_HEIGHT)
         .flex()
         .items_center()
         .gap(BUTTON_GAP)
@@ -68,19 +90,48 @@ pub fn strip(theme: &Theme, is_sidebar_shown: bool) -> Div {
     } else {
         strip.left_0().pl(TOGGLE_LEFT).child(sidebar_toggle(theme))
     };
-    strip
+    let strip = strip
         .child(div().flex_1())
-        .children(buttons.map(|(name, icon, action)| button(name, icon, action, theme)))
+        .children(buttons.map(|(name, icon, action)| button(name, icon, action, theme)));
+    Some(strip)
 }
 
-fn move_or_maximise(event: &MouseDownEvent, window: &mut Window, _: &mut App) {
-    if event.click_count == CLICKS_TO_MAXIMISE {
-        window.zoom_window();
-    } else {
+/// The strip while the sidebar is hidden: room for the traffic lights, then the toggle, and
+/// the rest moves the window. While the sidebar is shown its toolbar holds both.
+#[cfg(target_os = "macos")]
+pub fn strip(theme: &Theme, is_sidebar_shown: bool) -> Option<Div> {
+    if is_sidebar_shown {
+        return None;
+    }
+    let strip = div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .right_0()
+        .h(theme::STRIP_HEIGHT)
+        .flex()
+        .items_center()
+        .gap(BUTTON_GAP)
+        .pl(TOGGLE_LEFT)
+        .on_mouse_down(MouseButton::Left, move_or_maximise)
+        .child(div().flex_none().w(TRAFFIC_LIGHTS_WIDTH))
+        .child(sidebar_toggle(theme));
+    Some(strip)
+}
+
+/// Pressing moves the window; pressing twice maximises or restores it, on macOS as the user's
+/// setting for the title bar asks.
+pub fn move_or_maximise(event: &MouseDownEvent, window: &mut Window, _: &mut App) {
+    if event.click_count != CLICKS_TO_MAXIMISE {
         window.start_window_move();
+    } else if cfg!(target_os = "macos") {
+        window.titlebar_double_click();
+    } else {
+        window.zoom_window();
     }
 }
 
+#[cfg(not(target_os = "macos"))]
 fn button(name: &'static str, icon: Icon, action: ButtonAction, theme: &Theme) -> Stateful<Div> {
     div()
         .id(name)

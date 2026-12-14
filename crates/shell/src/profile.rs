@@ -1,6 +1,6 @@
 //! Where the browser keeps what outlives a run: the session file, the engine's site data and
-//! its caches. The places follow the XDG base directory rules, or all sit in one folder when
-//! [`PROFILE_VARIABLE`] names one.
+//! its caches. The places follow the XDG base directory rules, with macOS's Library folders in
+//! place of XDG's defaults there, or all sit in one folder when [`PROFILE_VARIABLE`] names one.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -22,17 +22,37 @@ struct BaseDirectory {
     fallback_under_home: &'static str,
 }
 
+#[cfg(not(target_os = "macos"))]
 const STATE: BaseDirectory = BaseDirectory {
     variable: "XDG_STATE_HOME",
     fallback_under_home: ".local/state",
 };
+#[cfg(not(target_os = "macos"))]
 const DATA: BaseDirectory = BaseDirectory {
     variable: "XDG_DATA_HOME",
     fallback_under_home: ".local/share",
 };
+#[cfg(not(target_os = "macos"))]
 const CACHE: BaseDirectory = BaseDirectory {
     variable: "XDG_CACHE_HOME",
     fallback_under_home: ".cache",
+};
+
+/// macOS keeps an application's state and data in Application Support, its caches in Caches.
+#[cfg(target_os = "macos")]
+const STATE: BaseDirectory = BaseDirectory {
+    variable: "XDG_STATE_HOME",
+    fallback_under_home: "Library/Application Support",
+};
+#[cfg(target_os = "macos")]
+const DATA: BaseDirectory = BaseDirectory {
+    variable: "XDG_DATA_HOME",
+    fallback_under_home: "Library/Application Support",
+};
+#[cfg(target_os = "macos")]
+const CACHE: BaseDirectory = BaseDirectory {
+    variable: "XDG_CACHE_HOME",
+    fallback_under_home: "Library/Caches",
 };
 
 #[derive(Debug, PartialEq, Eq)]
@@ -109,6 +129,7 @@ mod tests {
         }
     }
 
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn without_xdg_variables_everything_is_under_the_home_folder() {
         let profile = Profile::from_environment(environment(&[("HOME", "/home/chris")])).unwrap();
@@ -143,6 +164,23 @@ mod tests {
         );
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn without_xdg_variables_everything_is_in_the_library_folders() {
+        let profile = Profile::from_environment(environment(&[("HOME", "/Users/chris")])).unwrap();
+
+        assert_eq!(
+            profile,
+            Profile {
+                session_file: "/Users/chris/Library/Application Support/browser/session.json"
+                    .into(),
+                data_directory: "/Users/chris/Library/Application Support/browser".into(),
+                cache_directory: "/Users/chris/Library/Caches/browser".into(),
+            }
+        );
+    }
+
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn an_empty_or_relative_xdg_variable_counts_as_not_set() {
         let profile = Profile::from_environment(environment(&[

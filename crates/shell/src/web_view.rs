@@ -58,6 +58,9 @@ struct Page {
     address: Url,
     has_crashed: bool,
     failure: Option<LoadFailure>,
+    /// The engine's own view, which the window draws itself on macOS.
+    #[cfg(target_os = "macos")]
+    native_view: Option<gpui::NativeView>,
 }
 
 impl Page {
@@ -99,8 +102,54 @@ impl WebViews {
             address: url.clone(),
             has_crashed: false,
             failure: None,
+            #[cfg(target_os = "macos")]
+            native_view: None,
         };
         self.pages.insert(tab, page);
+    }
+
+    /// Puts the tab's view in the window, to be shown where its card is. `background` is what
+    /// shows where the view lags behind its card while the window resizes.
+    #[cfg(target_os = "macos")]
+    pub fn attach_native_view(
+        &mut self,
+        tab: TabId,
+        background: gpui::Rgba,
+        window: &mut Window,
+        cx: &mut gpui::App,
+    ) {
+        let Some(page) = self.pages.get_mut(&tab) else {
+            return;
+        };
+        let radius = f64::from(layout::CARD_RADIUS.as_f32());
+        let Some(view) = self.engine.native_view(view_of(tab), radius) else {
+            return eprintln!("browser: the engine has no view for {tab:?}");
+        };
+        // SAFETY: the engine hands out a live WKWebView of its own, and each one only once,
+        // here, so it is in no other view hierarchy.
+        match unsafe { gpui::NativeView::new(view, window, cx) } {
+            Ok(native_view) => {
+                crate::keymap::reserve_keys(&native_view);
+                native_view.set_background(background, cx);
+                page.native_view = Some(native_view);
+            }
+            Err(error) => eprintln!("browser: the page of {tab:?} cannot be shown: {error:#}"),
+        }
+    }
+
+    /// The native view of the tab on screen, which takes the keyboard for the page.
+    #[cfg(target_os = "macos")]
+    pub fn shown_native_view(&self) -> Option<&gpui::NativeView> {
+        self.pages.get(&self.shown?)?.native_view.as_ref()
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn set_native_background(&self, background: gpui::Rgba, cx: &mut gpui::App) {
+        let views = self
+            .pages
+            .values()
+            .filter_map(|page| page.native_view.as_ref());
+        views.for_each(|view| view.set_background(background, cx));
     }
 
     pub fn load(&self, tab: TabId, url: &Url) {
@@ -281,6 +330,10 @@ impl WebViews {
         if let Some(notice) = page.notice() {
             let address = address::short_form(&page.address);
             return CardContent::Notice { notice, address };
+        }
+        #[cfg(target_os = "macos")]
+        if let Some(native_view) = &page.native_view {
+            return CardContent::NativeView(native_view.clone());
         }
         match &page.frame {
             Some(frame) => CardContent::Frame(frame.clone()),

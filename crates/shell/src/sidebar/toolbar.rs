@@ -1,14 +1,16 @@
 //! The sidebar's toggle, then back, forward and reload at the right, as the generator's
-//! `sidebar_top` draws them.
+//! `sidebar_top` draws them. On macOS the traffic lights come first, and the toolbar's empty
+//! space moves the window, as a title bar does.
 
 use browser_core::model::Tab;
 use browser_core::state::{Action, Navigation};
-use gpui::{Div, Pixels, Stateful, div, prelude::*, px};
+use gpui::{Div, MouseButton, Pixels, Stateful, div, prelude::*, px};
 
 use super::{Request, RequestSink};
 use crate::assets::Icon;
 use crate::sidebar_toggle::sidebar_toggle;
 use crate::theme::{self, Theme};
+use crate::window_controls;
 
 const HEIGHT: Pixels = px(28.);
 const PADDING_X: Pixels = px(4.);
@@ -31,8 +33,9 @@ pub fn toolbar(active_tab: Option<&Tab>, theme: &Theme, on_request: &RequestSink
         .gap(GAP)
         .h(HEIGHT)
         .px(PADDING_X)
+        .children(traffic_lights_room())
         .child(sidebar_toggle(theme))
-        .child(div().flex_1())
+        .child(moves_window(div().flex_1().h_full()))
         .child(button(
             "back",
             Icon::ArrowLeft,
@@ -74,4 +77,28 @@ fn button(
         .cursor_pointer()
         .on_click(move |_, window, cx| on_request(&navigate, window, cx))
         .child(icon.element(theme::ICON_SIZE, theme).opacity(ICON_OPACITY))
+}
+
+/// Where the system draws the traffic lights.
+#[cfg(target_os = "macos")]
+fn traffic_lights_room() -> Option<Div> {
+    let room = div()
+        .flex_none()
+        .h_full()
+        .w(window_controls::TRAFFIC_LIGHTS_WIDTH);
+    Some(moves_window(room))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn traffic_lights_room() -> Option<Div> {
+    None
+}
+
+/// On macOS the window's title bar is under the toolbar; elsewhere the strip moves the window.
+fn moves_window(area: Div) -> Div {
+    if cfg!(target_os = "macos") {
+        area.on_mouse_down(MouseButton::Left, window_controls::move_or_maximise)
+    } else {
+        area
+    }
 }

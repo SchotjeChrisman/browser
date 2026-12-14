@@ -3,7 +3,7 @@
 //! in a context of their own, so that they are the page's again once the overlay is gone.
 
 use browser_core::commands::WORKSPACES_WITH_A_SHORTCUT;
-use gpui::{App, KeyBinding, Keystroke, Modifiers, actions};
+use gpui::{App, KeyBinding, actions};
 
 actions!(
     browser,
@@ -22,6 +22,15 @@ actions!(
         SelectNext,
         Confirm,
         CloseOverlay,
+        ShowWorkspace1,
+        ShowWorkspace2,
+        ShowWorkspace3,
+        ShowWorkspace4,
+        ShowWorkspace5,
+        ShowWorkspace6,
+        ShowWorkspace7,
+        ShowWorkspace8,
+        ShowWorkspace9,
     ]
 );
 
@@ -31,21 +40,56 @@ pub const KEY_CONTEXT: &str = "Browser";
 /// Enter and Escape come first.
 pub const OVERLAY_KEY_CONTEXT: &str = "Overlay";
 
-/// Binds the shell's keys. gpui 0.3.0 does not resolve `secondary-`, and Milestone 1 is Linux,
-/// so the bindings name Control.
+/// The key with the modifier of the shell's shortcuts: Command on macOS, Control elsewhere.
+/// `KeyBinding::new` takes gpui's `secondary-` literally, so the name is chosen here.
+macro_rules! primary {
+    ($key:literal) => {
+        if cfg!(target_os = "macos") {
+            concat!("cmd-", $key)
+        } else {
+            concat!("ctrl-", $key)
+        }
+    };
+}
+
+#[cfg(target_os = "macos")]
+const BACK_KEY: &str = "cmd-[";
+#[cfg(target_os = "macos")]
+const FORWARD_KEY: &str = "cmd-]";
+#[cfg(not(target_os = "macos"))]
+const BACK_KEY: &str = "alt-left";
+#[cfg(not(target_os = "macos"))]
+const FORWARD_KEY: &str = "alt-right";
+
+// One action per workspace shortcut: gpui's actions with a value need a dependency the shell
+// does not have.
+const _: () = assert!(WORKSPACES_WITH_A_SHORTCUT == 9);
+
+/// Binds the shell's keys.
 pub fn bind_keys(cx: &mut App) {
     let context = Some(KEY_CONTEXT);
     cx.bind_keys([
-        KeyBinding::new("ctrl-l", EditAddress, context),
-        KeyBinding::new("ctrl-shift-b", ToggleSidebar, context),
-        KeyBinding::new("ctrl-r", Reload, context),
-        KeyBinding::new("alt-left", GoBack, context),
-        KeyBinding::new("alt-right", GoForward, context),
-        KeyBinding::new("ctrl-w", CloseTab, context),
+        KeyBinding::new(primary!("l"), EditAddress, context),
+        KeyBinding::new(primary!("shift-b"), ToggleSidebar, context),
+        KeyBinding::new(primary!("r"), Reload, context),
+        KeyBinding::new(BACK_KEY, GoBack, context),
+        KeyBinding::new(FORWARD_KEY, GoForward, context),
+        KeyBinding::new(primary!("w"), CloseTab, context),
         KeyBinding::new("ctrl-tab", NextTab, context),
         KeyBinding::new("ctrl-shift-tab", PreviousTab, context),
-        KeyBinding::new("ctrl-t", OpenCommandBar, context),
-        KeyBinding::new("ctrl-q", Quit, context),
+        KeyBinding::new(primary!("t"), OpenCommandBar, context),
+        KeyBinding::new(primary!("q"), Quit, context),
+        // Control on macOS too, as the core's command list shows them, leaving Command and a
+        // digit to the page.
+        KeyBinding::new("ctrl-1", ShowWorkspace1, context),
+        KeyBinding::new("ctrl-2", ShowWorkspace2, context),
+        KeyBinding::new("ctrl-3", ShowWorkspace3, context),
+        KeyBinding::new("ctrl-4", ShowWorkspace4, context),
+        KeyBinding::new("ctrl-5", ShowWorkspace5, context),
+        KeyBinding::new("ctrl-6", ShowWorkspace6, context),
+        KeyBinding::new("ctrl-7", ShowWorkspace7, context),
+        KeyBinding::new("ctrl-8", ShowWorkspace8, context),
+        KeyBinding::new("ctrl-9", ShowWorkspace9, context),
     ]);
     let overlay = Some(OVERLAY_KEY_CONTEXT);
     cx.bind_keys([
@@ -56,44 +100,27 @@ pub fn bind_keys(cx: &mut App) {
     ]);
 }
 
-/// The place in the workspace list, counted from 0, that a key switches to: Ctrl with a digit
-/// from 1 to as many as the core gives a shortcut. gpui's actions with a value need a
-/// dependency the shell does not have, so these keys are read as they are pressed.
-pub fn workspace_place(keystroke: &Keystroke) -> Option<usize> {
-    if keystroke.modifiers != Modifiers::control() {
-        return None;
-    }
-    let number: usize = keystroke.key.parse().ok()?;
-    (1..=WORKSPACES_WITH_A_SHORTCUT)
-        .contains(&number)
-        .then(|| number - 1)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn place(keys: &'static str) -> Option<usize> {
-        workspace_place(&Keystroke::parse(keys).unwrap())
-    }
-
-    #[test]
-    fn control_with_a_digit_names_a_workspace_by_its_place() {
-        assert_eq!(place("ctrl-1"), Some(0));
-        assert_eq!(place("ctrl-9"), Some(8));
-    }
-
-    #[test]
-    fn zero_and_keys_that_are_no_digit_name_none() {
-        assert_eq!(place("ctrl-0"), None);
-        assert_eq!(place("ctrl-a"), None);
-        assert_eq!(place("ctrl-f1"), None);
-    }
-
-    #[test]
-    fn a_digit_alone_or_with_other_modifiers_names_none() {
-        assert_eq!(place("1"), None);
-        assert_eq!(place("ctrl-shift-1"), None);
-        assert_eq!(place("alt-1"), None);
-    }
+/// Makes the shell's keys win over a native web view, which otherwise sees every key first:
+/// on Linux they never reach the page, and so it is here.
+#[cfg(target_os = "macos")]
+pub fn reserve_keys(view: &gpui::NativeView) {
+    view.reserve_action::<EditAddress>();
+    view.reserve_action::<ToggleSidebar>();
+    view.reserve_action::<Reload>();
+    view.reserve_action::<GoBack>();
+    view.reserve_action::<GoForward>();
+    view.reserve_action::<CloseTab>();
+    view.reserve_action::<NextTab>();
+    view.reserve_action::<PreviousTab>();
+    view.reserve_action::<OpenCommandBar>();
+    view.reserve_action::<Quit>();
+    view.reserve_action::<ShowWorkspace1>();
+    view.reserve_action::<ShowWorkspace2>();
+    view.reserve_action::<ShowWorkspace3>();
+    view.reserve_action::<ShowWorkspace4>();
+    view.reserve_action::<ShowWorkspace5>();
+    view.reserve_action::<ShowWorkspace6>();
+    view.reserve_action::<ShowWorkspace7>();
+    view.reserve_action::<ShowWorkspace8>();
+    view.reserve_action::<ShowWorkspace9>();
 }

@@ -21,6 +21,9 @@ pub enum CardContent {
     /// No tab is on screen, or its page has not drawn yet.
     Nothing,
     Frame(Arc<RenderImage>),
+    /// The engine's own view, drawn by the window: on macOS the page is a native view.
+    #[cfg(target_os = "macos")]
+    NativeView(gpui::NativeView),
     /// The page is not there to show. `address` is the short form of its address.
     Notice {
         notice: Notice,
@@ -51,6 +54,8 @@ pub fn card(
     match content {
         CardContent::Nothing => card,
         CardContent::Frame(frame) => card.child(frame_canvas(frame)),
+        #[cfg(target_os = "macos")]
+        CardContent::NativeView(native_view) => card.child(native_view),
         CardContent::Notice { notice, address } => {
             card.child(notice::notice(notice, address, theme))
         }

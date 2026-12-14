@@ -55,24 +55,51 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("delete", Delete, context),
         KeyBinding::new("left", Left, context),
         KeyBinding::new("right", Right, context),
-        KeyBinding::new("ctrl-left", WordLeft, context),
-        KeyBinding::new("ctrl-right", WordRight, context),
         KeyBinding::new("home", Home, context),
         KeyBinding::new("end", End, context),
         KeyBinding::new("shift-left", SelectLeft, context),
         KeyBinding::new("shift-right", SelectRight, context),
-        KeyBinding::new("ctrl-shift-left", SelectWordLeft, context),
-        KeyBinding::new("ctrl-shift-right", SelectWordRight, context),
         KeyBinding::new("shift-home", SelectToStart, context),
         KeyBinding::new("shift-end", SelectToEnd, context),
-        KeyBinding::new("ctrl-a", SelectAll, context),
-        KeyBinding::new("ctrl-x", Cut, context),
-        KeyBinding::new("ctrl-c", Copy, context),
-        KeyBinding::new("ctrl-v", Paste, context),
         KeyBinding::new("tab", AcceptCompletion, context),
         KeyBinding::new("enter", Submit, context),
         KeyBinding::new("escape", Cancel, context),
     ]);
+    cx.bind_keys(platform_keys(context));
+}
+
+/// macOS moves by word with Option and to the ends of the line with Command, as its own text
+/// fields do; Control and an arrow belong to the system there.
+#[cfg(target_os = "macos")]
+fn platform_keys(context: Option<&str>) -> Vec<KeyBinding> {
+    vec![
+        KeyBinding::new("alt-left", WordLeft, context),
+        KeyBinding::new("alt-right", WordRight, context),
+        KeyBinding::new("alt-shift-left", SelectWordLeft, context),
+        KeyBinding::new("alt-shift-right", SelectWordRight, context),
+        KeyBinding::new("cmd-left", Home, context),
+        KeyBinding::new("cmd-right", End, context),
+        KeyBinding::new("cmd-shift-left", SelectToStart, context),
+        KeyBinding::new("cmd-shift-right", SelectToEnd, context),
+        KeyBinding::new("cmd-a", SelectAll, context),
+        KeyBinding::new("cmd-x", Cut, context),
+        KeyBinding::new("cmd-c", Copy, context),
+        KeyBinding::new("cmd-v", Paste, context),
+    ]
+}
+
+#[cfg(not(target_os = "macos"))]
+fn platform_keys(context: Option<&str>) -> Vec<KeyBinding> {
+    vec![
+        KeyBinding::new("ctrl-left", WordLeft, context),
+        KeyBinding::new("ctrl-right", WordRight, context),
+        KeyBinding::new("ctrl-shift-left", SelectWordLeft, context),
+        KeyBinding::new("ctrl-shift-right", SelectWordRight, context),
+        KeyBinding::new("ctrl-a", SelectAll, context),
+        KeyBinding::new("ctrl-x", Cut, context),
+        KeyBinding::new("ctrl-c", Copy, context),
+        KeyBinding::new("ctrl-v", Paste, context),
+    ]
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

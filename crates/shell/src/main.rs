@@ -25,16 +25,15 @@ use browser_core::model::BrowserState;
 use browser_core::session::{self, LoadError};
 use browser_core::state::Action;
 use browser_engine::{Engine, EngineConfig};
-use gpui::{
-    App, AppContext, Bounds, TextRenderingMode, WindowBackgroundAppearance, WindowBounds,
-    WindowDecorations, WindowOptions, size,
-};
+use gpui::{App, AppContext, Bounds, TextRenderingMode, WindowBounds, WindowOptions, size};
 
 use crate::app::{BrowserWindow, Start};
 use crate::profile::Profile;
 use crate::theme::Theme;
 
 /// Matches the name of the desktop file the packages install, so the desktop shows its icon.
+/// macOS takes the app's identity from its bundle instead.
+#[cfg(not(target_os = "macos"))]
 const APP_ID: &str = "io.github.SchotjeChrisman.Browser";
 
 /// Set to `dark` or `light` to keep that theme whatever the system asks for.
@@ -103,6 +102,8 @@ fn run() -> Result<(), String> {
         cx.set_text_rendering_mode(TextRenderingMode::Grayscale);
         text_input::bind_keys(cx);
         keymap::bind_keys(cx);
+        #[cfg(target_os = "macos")]
+        set_menus(cx);
         quit_when_the_last_window_closes(cx);
         open_browser_window(start, cx);
         cx.activate(true);
@@ -151,16 +152,62 @@ fn quit_when_the_last_window_closes(cx: &mut App) {
     on_closed.detach();
 }
 
-fn open_browser_window(start: Start, cx: &mut App) {
-    let bounds = Bounds::centered(None, size(theme::WINDOW_WIDTH, theme::WINDOW_HEIGHT), cx);
-    let options = WindowOptions {
+/// The menus macOS shows in its menu bar. Edit's items go to whatever has the keyboard: the
+/// web view takes them as the system sends them, a text input as its own actions.
+#[cfg(target_os = "macos")]
+fn set_menus(cx: &mut App) {
+    use gpui::{Menu, MenuItem, OsAction};
+
+    cx.set_menus([
+        Menu {
+            name: "Browser".into(),
+            items: vec![MenuItem::action("Quit Browser", keymap::Quit)],
+            disabled: false,
+        },
+        Menu {
+            name: "Edit".into(),
+            items: vec![
+                MenuItem::os_action("Cut", text_input::Cut, OsAction::Cut),
+                MenuItem::os_action("Copy", text_input::Copy, OsAction::Copy),
+                MenuItem::os_action("Paste", text_input::Paste, OsAction::Paste),
+                MenuItem::os_action("Select All", text_input::SelectAll, OsAction::SelectAll),
+            ],
+            disabled: false,
+        },
+    ]);
+}
+
+/// On Linux the browser draws the window's frame itself, round corners and all.
+#[cfg(not(target_os = "macos"))]
+fn window_options(bounds: Bounds<gpui::Pixels>) -> WindowOptions {
+    WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
-        window_decorations: Some(WindowDecorations::Client),
+        window_decorations: Some(gpui::WindowDecorations::Client),
         // What is outside the window's round corners shows what is behind the window.
-        window_background: WindowBackgroundAppearance::Transparent,
+        window_background: gpui::WindowBackgroundAppearance::Transparent,
         app_id: Some(APP_ID.to_owned()),
         ..Default::default()
-    };
+    }
+}
+
+/// On macOS the system draws the frame; its title bar is see-through, so the sidebar runs up to
+/// the top edge with the traffic lights in its toolbar.
+#[cfg(target_os = "macos")]
+fn window_options(bounds: Bounds<gpui::Pixels>) -> WindowOptions {
+    WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        titlebar: Some(gpui::TitlebarOptions {
+            title: None,
+            appears_transparent: true,
+            traffic_light_position: Some(window_controls::TRAFFIC_LIGHT_POSITION),
+        }),
+        ..Default::default()
+    }
+}
+
+fn open_browser_window(start: Start, cx: &mut App) {
+    let bounds = Bounds::centered(None, size(theme::WINDOW_WIDTH, theme::WINDOW_HEIGHT), cx);
+    let options = window_options(bounds);
     let opening = cx.open_window(options, |window, cx| {
         cx.new(|cx| {
             let mut browser = BrowserWindow::new(start, window, cx);

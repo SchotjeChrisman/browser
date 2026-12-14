@@ -2,7 +2,7 @@
 
 use browser_core::model::BrowserState;
 use browser_core::state::{Action, Navigation};
-use gpui::{App, Context, Div, KeyDownEvent, Window, prelude::*};
+use gpui::{App, Context, Div, Window, prelude::*};
 
 use super::BrowserWindow;
 use crate::keymap;
@@ -49,7 +49,15 @@ pub(super) fn listen(root: Div, cx: &mut Context<BrowserWindow>) -> Div {
                 browser.close_overlay(window, cx)
             }),
         )
-        .capture_key_down(cx.listener(switch_workspace_by_number))
+        .on_action(shows_workspace::<keymap::ShowWorkspace1>(0, cx))
+        .on_action(shows_workspace::<keymap::ShowWorkspace2>(1, cx))
+        .on_action(shows_workspace::<keymap::ShowWorkspace3>(2, cx))
+        .on_action(shows_workspace::<keymap::ShowWorkspace4>(3, cx))
+        .on_action(shows_workspace::<keymap::ShowWorkspace5>(4, cx))
+        .on_action(shows_workspace::<keymap::ShowWorkspace6>(5, cx))
+        .on_action(shows_workspace::<keymap::ShowWorkspace7>(6, cx))
+        .on_action(shows_workspace::<keymap::ShowWorkspace8>(7, cx))
+        .on_action(shows_workspace::<keymap::ShowWorkspace9>(8, cx))
         .on_action(|_: &keymap::Quit, _, cx| cx.quit())
 }
 
@@ -61,7 +69,7 @@ const GO_FORWARD: Action = Action::Navigate(Navigation::Forward);
 /// the state as it is then, if anything. An open overlay closes first: what it shows was for
 /// the state before.
 fn acts<Bound: gpui::Action>(
-    action_for: fn(&BrowserState) -> Option<Action>,
+    action_for: impl Fn(&BrowserState) -> Option<Action> + 'static,
     cx: &mut Context<BrowserWindow>,
 ) -> impl Fn(&Bound, &mut Window, &mut App) + 'static {
     cx.listener(move |browser, _: &Bound, window, cx| {
@@ -80,24 +88,19 @@ fn overlay_key<Bound: gpui::Action>(
     cx.listener(move |browser, _: &Bound, window, cx| browser.on_overlay_key(key, window, cx))
 }
 
-/// Ctrl with a digit shows the workspace at that place of the list, whatever has the focus.
-/// The key is taken on its way down to the focus, so neither the page nor a text input
-/// hears it.
-fn switch_workspace_by_number(
-    browser: &mut BrowserWindow,
-    event: &KeyDownEvent,
-    window: &mut Window,
+/// A listener for the key's action `Bound` that shows the workspace at `place` in the list,
+/// counted from 0, if there is one there.
+fn shows_workspace<Bound: gpui::Action>(
+    place: usize,
     cx: &mut Context<BrowserWindow>,
-) {
-    let Some(place) = keymap::workspace_place(&event.keystroke) else {
-        return;
-    };
-    cx.stop_propagation();
-    browser.close_overlay(window, cx);
-    if let Some(workspace) = browser.state.workspaces.get(place) {
-        let workspace = workspace.id;
-        browser.dispatch(Action::SwitchWorkspace { workspace }, window, cx);
-    }
+) -> impl Fn(&Bound, &mut Window, &mut App) + 'static {
+    acts::<Bound>(
+        move |state| {
+            let workspace = state.workspaces.get(place)?.id;
+            Some(Action::SwitchWorkspace { workspace })
+        },
+        cx,
+    )
 }
 
 fn close_active_tab(state: &BrowserState) -> Option<Action> {

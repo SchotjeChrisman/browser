@@ -21,16 +21,23 @@ pub struct PageArea {
 }
 
 /// The card of a window of this size, placed as the generator's `build_content` places it: right
-/// of the sidebar, below the Linux strip, a margin away from the right and bottom edges. While
-/// the sidebar is hidden the card takes its width, a margin away from the left edge too. Its
-/// size is in whole pixels, because that is what a web view can be.
+/// of the sidebar, below the strip on Linux and a margin below the top on macOS, a margin away
+/// from the right and bottom edges. While the sidebar is hidden the card takes its width, a
+/// margin away from the left edge too, and on macOS goes below the strip that then holds the
+/// traffic lights and the toggle. Its size is in whole pixels, because that is what a web view
+/// can be.
 pub fn card_bounds(window: Size<Pixels>, is_sidebar_shown: bool) -> Bounds<Pixels> {
     let left = if is_sidebar_shown {
         theme::SIDEBAR_WIDTH
     } else {
         theme::CARD_MARGIN
     };
-    let origin = point(left, theme::LINUX_STRIP_HEIGHT);
+    let top = if cfg!(target_os = "macos") && is_sidebar_shown {
+        theme::CARD_MARGIN
+    } else {
+        theme::STRIP_HEIGHT
+    };
+    let origin = point(left, top);
     let width = window.width - origin.x - theme::CARD_MARGIN;
     let height = window.height - origin.y - theme::CARD_MARGIN;
     Bounds::new(
@@ -86,8 +93,13 @@ mod tests {
     fn the_card_of_the_design_window_is_where_the_design_draws_it() {
         let card = card_of_the_design();
 
-        assert_eq!(card.origin, point(px(264.), px(34.)));
-        assert_eq!(card.size, size(px(1168.), px(858.)));
+        if cfg!(target_os = "macos") {
+            assert_eq!(card.origin, point(px(264.), px(8.)));
+            assert_eq!(card.size, size(px(1168.), px(884.)));
+        } else {
+            assert_eq!(card.origin, point(px(264.), px(34.)));
+            assert_eq!(card.size, size(px(1168.), px(858.)));
+        }
     }
 
     #[test]
@@ -111,13 +123,8 @@ mod tests {
 
         let area = page_area(card, 1.5);
 
-        assert_eq!(
-            area.size,
-            ViewSize {
-                width: 728,
-                height: 658
-            }
-        );
+        let height = if cfg!(target_os = "macos") { 684 } else { 658 };
+        assert_eq!(area.size, ViewSize { width: 728, height });
         assert_eq!(area.scale, 1.5);
     }
 

@@ -71,10 +71,14 @@ impl BrowserWindow {
 
         cx.subscribe_in(address_bar.input(), window, Self::on_address_input)
             .detach();
-        cx.on_focus(&page_focus, window, Self::sync_keyboard_focus)
+        // In and out, not only on the page area itself: on macOS a native view inside it takes
+        // the keyboard.
+        cx.on_focus_in(&page_focus, window, Self::sync_keyboard_focus)
             .detach();
-        cx.on_blur(&page_focus, window, Self::sync_keyboard_focus)
-            .detach();
+        cx.on_focus_out(&page_focus, window, |browser, _, window, cx| {
+            browser.sync_keyboard_focus(window, cx)
+        })
+        .detach();
         cx.observe_window_activation(window, Self::sync_keyboard_focus)
             .detach();
         cx.observe_window_bounds(window, Self::sync_page_area)
@@ -111,17 +115,36 @@ impl BrowserWindow {
 
     fn carry_out(&mut self, effect: Effect, window: &mut Window, cx: &mut Context<Self>) {
         match effect {
-            Effect::OpenView { tab, url } => self.web_views.open(tab, &url),
+            Effect::OpenView { tab, url } => {
+                self.web_views.open(tab, &url);
+                #[cfg(target_os = "macos")]
+                {
+                    let background = theme::active(window, cx).surface;
+                    self.web_views
+                        .attach_native_view(tab, background, window, cx);
+                }
+            }
             Effect::LoadUrl { tab, url } => self.web_views.load(tab, &url),
             Effect::Navigate { tab, navigation } => self.web_views.navigate(tab, navigation),
             Effect::CloseView { tab } => self.web_views.close(tab, window),
-            Effect::ShowView { tab } => self.web_views.show(tab),
+            Effect::ShowView { tab } => {
+                let had_the_keyboard = self.page_focus.contains_focused(window, cx);
+                self.web_views.show(tab);
+                // On macOS the keyboard is the shown view's own; the new one takes it over.
+                if had_the_keyboard {
+                    self.focus_page(window, cx);
+                }
+            }
             Effect::CopyText(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
             Effect::PersistSession => self.save_session_soon(cx),
         }
     }
 
     fn focus_page(&self, window: &mut Window, cx: &mut Context<Self>) {
+        #[cfg(target_os = "macos")]
+        if let Some(native_view) = self.web_views.shown_native_view() {
+            return window.focus(&gpui::Focusable::focus_handle(native_view, cx), cx);
+        }
         window.focus(&self.page_focus, cx);
     }
 
@@ -135,8 +158,9 @@ impl BrowserWindow {
         self.web_views.forward_input(*event);
     }
 
-    fn sync_keyboard_focus(&mut self, window: &mut Window, _: &mut Context<Self>) {
-        let has_keyboard_focus = window.is_window_active() && self.page_focus.is_focused(window);
+    fn sync_keyboard_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let has_keyboard_focus =
+            window.is_window_active() && self.page_focus.contains_focused(window, cx);
         self.web_views.set_keyboard_focus(has_keyboard_focus);
     }
 
@@ -148,8 +172,10 @@ impl BrowserWindow {
     }
 
     fn sync_dark_mode(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let is_dark = theme::active(window, cx).is_dark;
-        self.web_views.set_dark_mode(is_dark);
+        let theme = theme::active(window, cx);
+        self.web_views.set_dark_mode(theme.is_dark);
+        #[cfg(target_os = "macos")]
+        self.web_views.set_native_background(theme.surface, cx);
         // gpui redraws nothing by itself when the system switches between dark and light.
         cx.notify();
     }
@@ -190,7 +216,7 @@ impl Render for BrowserWindow {
             .text_size(TEXT_SIZE)
             .text_color(theme.text)
             .children(sidebar)
-            .child(window_controls::strip(theme, self.is_sidebar_shown))
+            .children(window_controls::strip(theme, self.is_sidebar_shown))
             .child(
                 self.web_views
                     .card(card, &self.page_focus, theme, on_page_input),

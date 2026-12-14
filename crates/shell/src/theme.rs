@@ -10,7 +10,9 @@ pub const WINDOW_WIDTH: Pixels = px(1440.);
 pub const WINDOW_HEIGHT: Pixels = px(900.);
 pub const SIDEBAR_WIDTH: Pixels = px(264.);
 pub const CARD_MARGIN: Pixels = px(8.);
-pub const LINUX_STRIP_HEIGHT: Pixels = px(34.);
+/// The generator's `LINUX_STRIP_H`: the strip above the page on Linux, and on macOS while the
+/// sidebar is hidden, when the strip holds the traffic lights and the toggle.
+pub const STRIP_HEIGHT: Pixels = px(34.);
 /// How round the design draws the corners of the window.
 pub const WINDOW_CORNER_RADIUS: Pixels = px(12.);
 /// The size the generator draws an icon at unless it names another.
