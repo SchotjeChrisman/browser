@@ -11,7 +11,8 @@ path = "src/main.rs"
 browser-core = { path = "../core" }
 browser-engine = { path = "../engine" }
 gpui = "=0.3.0"
-gpui_platform = { version = "=0.3.0", features = ["wayland"] }
+# Without font-kit gpui lays text out on macOS but draws none of it; Linux ignores it.
+gpui_platform = { version = "=0.3.0", features = ["font-kit", "wayland"] }
 # The version gpui itself uses: a web page's frame becomes a gpui RenderImage through its types.
 image = { version = "0.25", default-features = false }
 url = "2"
