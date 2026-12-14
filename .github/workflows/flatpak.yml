@@ -1,6 +1,6 @@
 # Builds the Flatpak bundle. WebKit is the slow part; flatpak-builder keeps every finished
-# module in its state folder, which the action keeps in the Actions cache, so WebKit is built
-# again only when the manifest changes.
+# module in its state folder, which this workflow keeps in the Actions cache, so WebKit is built
+# again only when its own module changes.
 name: Flatpak
 
 on:
@@ -24,6 +24,10 @@ on:
 
 permissions:
   contents: read
+
+env:
+  MANIFEST: packaging/flatpak/io.github.SchotjeChrisman.Browser.yml
+  STATE_DIR: .flatpak-builder
 
 concurrency:
   group: flatpak-${{ github.ref }}
@@ -50,9 +54,39 @@ jobs:
       - name: Add Flathub
         run: flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
 
-      - uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8
+      # The action saves its cache only after a whole build succeeds, so a failure in the browser
+      # module cost the hours of WebKit again. The state folder is cached here instead, around a
+      # first build that stops before the browser. An older entry still holds the finished WebKit
+      # when only another module changed. ccache stays off: it would fill the room the Nix
+      # workflow's cache needs in the repository's 10 GB.
+      - name: Restore the finished modules
+        id: modules
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          manifest-path: packaging/flatpak/io.github.SchotjeChrisman.Browser.yml
+          path: ${{ env.STATE_DIR }}
+          key: flatpak-state-${{ hashFiles('packaging/flatpak/*.yml') }}
+          restore-keys: flatpak-state-
+
+      - name: Build the modules before the browser
+        uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8
+        with:
+          manifest-path: ${{ env.MANIFEST }}
+          stop-at-module: browser
+          state-dir: ${{ env.STATE_DIR }}
+          cache: false
+
+      - name: Keep the finished modules
+        if: steps.modules.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.STATE_DIR }}
+          key: ${{ steps.modules.outputs.cache-primary-key }}
+
+      - name: Build the browser and the bundle
+        uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8
+        with:
+          manifest-path: ${{ env.MANIFEST }}
+          state-dir: ${{ env.STATE_DIR }}
+          cache: false
           bundle: Browser-${{ inputs.version || 'dev' }}.flatpak
           artifact-name: flatpak
-          cache-key: flatpak-${{ hashFiles('packaging/flatpak/*.yml') }}
