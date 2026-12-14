@@ -165,6 +165,20 @@ define_class!(
             };
             self.report_property(&key_path.to_string(), web_view);
         }
+
+        /// Location has no public delegate method on macOS: WebKit asks this one of its private
+        /// UI delegate (WKUIDelegatePrivate.h, macOS 12 and newer), and without an answer the
+        /// page waits for good. Pages get no location.
+        #[unsafe(method(_webView:requestGeolocationPermissionForOrigin:initiatedByFrame:decisionHandler:))]
+        fn request_geolocation_permission(
+            &self,
+            _web_view: &WKWebView,
+            _origin: &WKSecurityOrigin,
+            _frame: &WKFrameInfo,
+            decision_handler: &DynBlock<dyn Fn(WKPermissionDecision)>,
+        ) {
+            decision_handler.call((WKPermissionDecision::Deny,));
+        }
     }
 );
 
