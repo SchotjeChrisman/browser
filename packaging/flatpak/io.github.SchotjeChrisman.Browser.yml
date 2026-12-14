@@ -81,8 +81,10 @@ modules:
         - --share=network
       env:
         CARGO_HOME: /run/build/browser/cargo
-        # xkbcommon-sys generates its bindings with bindgen, which loads libclang; the SDK has none.
+        # xkbcommon-sys generates its bindings with bindgen, which loads libclang and asks the clang
+        # executable for its own headers (stdbool.h); the SDK has neither.
         LIBCLANG_PATH: /usr/lib/sdk/llvm22/lib
+        CLANG_PATH: /usr/lib/sdk/llvm22/bin/clang
     build-commands:
       - cargo build --release --locked --package browser-shell
       - install -Dm755 target/release/browser /app/bin/browser
